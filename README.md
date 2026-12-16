@@ -2,20 +2,20 @@
 
 Four standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is an independent Unity project and can be built and installed on its own.
 
-[**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**Latest release (`.spmod`)**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest)
+[**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**Latest release (`.spmod`)**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest) · [**SimplePlanes 2 mods**](https://github.com/Segrene/SP2-Segrds-Mod)
 
-> **AI disclosure** — These mods contain AI-generated code, and AI helped write the documentation. Bugs and inaccuracies may remain.
+> **AI disclosure** — These mods contain AI-generated code, and AI helped write the documentation. Bugs and inaccuracies may remain; please report issues on [GitHub Issues](https://github.com/Segrene/SP1-Segrds-Mod/issues).
 
 ## Mods
 
 | Mod | Version | Scope | Links | Summary |
 | --- | --- | --- | --- | --- |
-| **AceCamera** | 1.0 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Fighter-style third-person chase camera (`Ace Camera`) with customizable profiles (Rigid / Dynamic / Velocity), auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock. |
-| **FlightHUD** | 1.17.1 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Third-person and first-person flight HUD with horizon, pitch ladder, flight path marker, speed/altitude/heading/fuel/throttle/AG readouts, stall & pull-up warnings, weapon list, lock-on circle, terrain minimap, and F9 stock marker retention. |
+| **AceCamera** | 1.1 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Fighter-style third-person chase camera (`Ace Camera`) with customizable profiles (Rigid / Dynamic / Velocity), optional horizon leveling, per-profile hotkeys/UI/Target Hold bindings, auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock. |
+| **FlightHUD** | 1.18 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Third-person and first-person flight HUD with terrain minimap, full-screen World Map route planner & 3D waypoint guidance, horizon, pitch ladder, FPM, speed/altitude/heading/fuel/throttle/AG readouts, warnings, weapon list, lock-on circle, and F9 stock marker retention. |
 | **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
-| **ViewDistance** | 1.9 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | Percentage-based view distance scaler for island/terrain load distance, camera far clip, sky dome, fog (independent slider), sea surface, LOD bias, and terrain details. |
+| **ViewDistance** | 1.10 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | Percentage-based view distance scaler with Vanilla / Optimal (500%, Fog same) presets, independent fog controls (including Off / Clear), shrink safety guards, island/terrain load distance, camera far clip, sky dome, sea surface, LOD bias, and terrain details. |
 
-## Install
+## Download and Install
 
 Subscribe on **Steam Workshop**, or download the `.spmod` files from [**Releases**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest) (Windows + macOS bundles, with `SHA256SUMS.txt`) and place them in:
 
@@ -25,7 +25,18 @@ Subscribe on **Steam Workshop**, or download the `.spmod` files from [**Releases
 
 Then enable them from the in-game **Mods** menu and restart SimplePlanes.
 
-## Prerequisites (Build from Source)
+## Settings and Removal
+
+Each mod writes its configuration file under `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\`:
+
+- `AceCamera\acecamera.cfg`
+- `FlightHUD\flighthud.cfg`
+- `RefModels\refmodel.cfg`
+- `ViewDistance\viewdistance.cfg`
+
+To remove a mod, disable it in the in-game **Mods** menu and delete its `.spmod` (and `.spmod-info`) file from the `Mods\` folder. Optionally delete its settings folder above.
+
+## Build from Source
 
 Proprietary SimplePlanes ModTools assemblies (`Assets/Jundroo/`) are **not** included in this repository. Before building, prepare the following:
 
@@ -33,7 +44,7 @@ Proprietary SimplePlanes ModTools assemblies (`Assets/Jundroo/`) are **not** inc
 2. **Unity 2022.3.9f1** — exact editor version required by SimplePlanes ModTools (newer major versions such as Unity 6 produce incompatible AssetBundles).
 3. **Mac Build Support (Mono)** *(optional)* — install this Unity Hub module only if you want to run `BuildWorkshopMod` (Steam Workshop packages bundle both Windows x64 and macOS). Windows-only builds (`BuildMod`) do not require it.
 
-## Build Steps
+### Build Steps
 
 1. Clone this repository to a short path on Windows (for example, `C:\SP1-Segrds-Mod`) to avoid Windows 260-character path limits inside Unity's `Library/PackageCache`.
 2. Open the target mod project in **Unity 2022.3.9f1** (for example, `AceCamera/AceCameraMod`).
@@ -59,14 +70,15 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
 
 *(If you run Unity directly without the `unity` CLI wrapper, invoke `Unity.exe -batchmode -quit -projectPath "<project>" -executeMethod <Method>`.)*
 
-### Editor Unit Tests
+## Editor Unit Tests
 
 ```powershell
-unity run "AceCamera\AceCameraMod" --editor-version 2022.3.9f1 -- -executeMethod AceCameraTests.RunAll
-unity run "FlightHUD\FlightHudMod" --editor-version 2022.3.9f1 -- -executeMethod FlightHudTests.RunAll
-unity run "RefModel\RefModelMod"   --editor-version 2022.3.9f1 -- -executeMethod RefModelGeometryTest.Run
+unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraTests.RunAll
+unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudTests.RunAll
+unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelGeometryTest.Run
+unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -executeMethod ViewDistanceTests.RunAll
 ```
 
 ## License
 
-Source code in this repository is released under the [MIT License](LICENSE). SimplePlanes game files and Jundroo ModTools binaries are not included. The RefModel preview image features the Supermarine Spitfire LF Mk IXc model by `mgg8` on Sketchfab (CC0 1.0).
+Source code in this repository is released under the [MIT License](LICENSE). Unofficial mods; not affiliated with or endorsed by Jundroo, LLC. SimplePlanes game files and Jundroo ModTools binaries are not included. The RefModel preview image features the Supermarine Spitfire LF Mk IXc model by `mgg8` on Sketchfab (CC0 1.0).

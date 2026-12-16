@@ -508,6 +508,20 @@ public class AceCameraSolver
         return Vector3.Cross(forward, Vector3.right).normalized;
     }
 
+    // Preserve framing after terrain clearance. At vertical pitch the horizon
+    // has no unique direction, so carry the previous screen right axis through.
+    public static Quaternion LevelRoll(Quaternion rotation, Vector3 previousRight)
+    {
+        Vector3 forward = rotation * Vector3.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        if (right.sqrMagnitude < 1e-6f)
+        {
+            right = Vector3.ProjectOnPlane(previousRight, forward);
+            if (right.sqrMagnitude < 1e-6f) right = Vector3.right;
+        }
+        return Quaternion.LookRotation(forward, Vector3.Cross(forward, right.normalized));
+    }
+
     static Quaternion SafeLookRotation(Vector3 forward, Vector3 up, Quaternion fallback)
     {
         if (forward.sqrMagnitude < 1e-6f) return fallback;

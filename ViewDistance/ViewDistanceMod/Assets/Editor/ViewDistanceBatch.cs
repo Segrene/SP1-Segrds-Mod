@@ -165,7 +165,7 @@ public static class ViewDistanceBatch
         Set(win, winType, "_modAuthor", ModAuthor);
         Set(win, winType, "_modDescription", ModDescription);
         Set(win, winType, "_modVersionMajor", 1);
-        Set(win, winType, "_modVersionMinor", 9);
+        Set(win, winType, "_modVersionMinor", 10);
 
         if (steam != null)
         {

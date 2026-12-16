@@ -1,9 +1,10 @@
 [h1]AceCamera[/h1]
-Adds a fighter-style third-person flight camera ([b]Ace Camera[/b]) inspired by Ace Combat 8. Unlike the game's Chase View, it returns behind your aircraft after you look around, lets you dial down or tune follow inertia, blends toward your flight path at high AoA, expands FOV with speed and G, and tracks your selected target on demand.
+Adds a fighter-style third-person flight camera ([b]Ace Camera[/b]) inspired by Ace Combat 8. Unlike the game's Chase View, it returns behind your aircraft after you look around, lets you dial down or tune follow inertia, blends toward your flight path at high AoA, expands FOV with speed and G, optionally keeps the horizon level, and tracks your selected target on demand.
 
 [h2]What it adds[/h2]
 [list]
 [*][b]Dedicated view mode[/b] - adds [b]Ace Camera[/b] right after Chase View in the flight camera cycle (C / Shift+C). Chase View and all other game cameras stay untouched.
+[*][b]Keep Horizon Level[/b] - optional toggle under the [b]Camera[/b] section that removes camera roll bank while preserving aim direction (opt-in, saved per profile).
 [*][b]Auto-recenter[/b] - smoothly swings back behind the aircraft after manual mouse or stick look stops, with configurable delay and return speed. Pauses automatically while the game is paused.
 [*][b]Tunable inertia and sway[/b] - separate pitch/yaw inertia and roll lag (0% locks tightly to the aircraft, 100% heavy lag), gimbal-lock-free through vertical loops and inverted flight, plus optional G-load and acceleration framing sway.
 [*][b]AoA velocity blending[/b] - blends camera heading toward the air-velocity vector up to a configurable angle cap (0-180 degrees), fading out at low taxi/hover speeds. Setting 100% blend and 180 degrees follows your velocity vector even through post-stall maneuvers.
@@ -12,7 +13,7 @@ Adds a fighter-style third-person flight camera ([b]Ace Camera[/b]) inspired by 
 [/list]
 
 [h2]Profiles and presets[/h2]
-Every profile has the full set of options and saves independently. The menu starts with three profiles: [b]Rigid[/b] (snappy, low lag, no AoA blend), [b]Dynamic[/b] (heavier inertia, G sway, 45% AoA blend up to 35 deg, wider FOV), and [b]Velocity[/b] (100% AoA blend up to 180 deg). Use the [b]Profile[/b] dropdown to switch, [b]+[/b] to duplicate the current profile, [b]Ren[/b] to rename it, [b]-[/b] to remove it, or the [b]Preset[/b] buttons to load Rigid / Dynamic / Velocity defaults into the active profile while keeping its name.
+Every profile saves its full setup independently, including horizon leveling, Target Hold key bindings, UI scale, button visibility/position, and hotkeys. The menu starts with three profiles: [b]Rigid[/b] (snappy, low lag, no AoA blend), [b]Dynamic[/b] (heavier inertia, G sway, 45% AoA blend up to 35 deg, wider FOV), and [b]Velocity[/b] (100% AoA blend up to 180 deg). Use the [b]Profile[/b] dropdown to switch, [b]+[/b] to duplicate the current profile, [b]Ren[/b] to rename it, [b]-[/b] to remove it, or the [b]Preset[/b] buttons to load Rigid / Dynamic / Velocity motion defaults while keeping your profile name, horizon leveling, UI, and control bindings.
 
 [h2]Target Hold (Padlock)[/h2]
 [list]
@@ -25,9 +26,9 @@ Every profile has the full set of options and saves independently. The menu star
 [list]
 [*]Click the small [b]CAM[/b] button at the left edge of the screen to open the menu. Drag the button to move it.
 [*]Cycle views to [b]Ace Camera[/b], or click [b]Switch to Ace Camera[/b] in the menu while in flight.
-[*][b]Insert[/b] shows / hides the on-screen button (shared with ViewDistance and FlightHUD). Optional hotkeys can be set in the config file ([i]key_menu[/i], [i]key_button[/i], [i]key_profile[/i], [i]key_view[/i], [i]key_recenter[/i]); they only react when no Ctrl/Shift/Alt is held and you are not typing.
+[*][b]Insert[/b] shows / hides the on-screen button (shared with ViewDistance and FlightHUD). Optional hotkeys can be set per profile in the config file ([i]key_menu[/i], [i]key_button[/i], [i]key_profile[/i], [i]key_view[/i], [i]key_recenter[/i]); they only react when the game window is focused, no Ctrl/Shift/Alt is held, and you are not typing.
 [*]The button and menu hide in screenshot mode (F9) and while a game dialog is open. Clicks and scroll wheel over the menu do not reach the camera or game UI underneath. Menu size is under Advanced.
-[*]Settings are saved to [i]AppData\LocalLow\Jundroo\SimplePlanes\AceCamera\acecamera.cfg[/i] and reload automatically within 1 second if edited there.
+[*]Settings are saved to [i]AppData\LocalLow\Jundroo\SimplePlanes\AceCamera\acecamera.cfg[/i] and reload automatically within 1 second if edited there. Existing v1.0 configs migrate automatically.
 [/list]
 
 [h2]Notes[/h2]

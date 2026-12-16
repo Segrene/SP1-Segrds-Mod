@@ -307,6 +307,7 @@ public static partial class FlightHudTests
             CheckMap(hud);
             CheckAircraftStatus(hud);
             CheckSimultaneousMarkers(hud, camera);
+            CheckRouteAndPlanner(hud, camera);
             Debug.Log("[FlightHudTests] All checks passed.");
         }
         finally

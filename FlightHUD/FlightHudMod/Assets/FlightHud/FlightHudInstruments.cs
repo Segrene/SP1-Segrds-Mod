@@ -17,6 +17,8 @@ public partial class FlightHud
     // NGUI의 실제 앵커와 크기를 사용한다. 계기판을 접는 애니메이션도 같은 좌표를 따른다.
     void ClipInstruments()
     {
+        panelRects.Clear();
+        ballRadius = panelTop = 0f;
         if (!cfg.AvoidGameUi || GetStatic(pUiHidden) is bool hidden && hidden) return;
         try
         {
@@ -39,16 +41,30 @@ public partial class FlightHud
                 panelWidgets == null || compass == null) return;
             ReadInstrumentBounds();
             if (panelTop <= 0f) return;
-            CutLines(farSegs);
             CutLines(topSegs);
-            for (int i = lbls.Count - 1; i >= 0; i--)
-            {
-                var l = lbls[i];
-                if (!l.Far || l.P.y > panelTop + l.Size) continue;
-                if (IntersectsPanel(l.P, l.Size)) lbls.RemoveAt(i);
-            }
         }
         catch (MissingReferenceException) { panel = null; }
+    }
+
+    // Keep pitch bars and the horizon clear of the HUD's own text, also with stock UI hidden.
+    void ClipFixedReadouts()
+    {
+        float y = H - ColumnY;
+        if (cfg.SpeedColumn || cfg.Fuel || cfg.Throttle || cfg.ActivationGroups)
+            panelRects.Add(new Rect(LeftColumnX - 164 * S, y - 130 * S, 175 * S, 246 * S));
+        if (cfg.AltColumn)
+            panelRects.Add(new Rect(RightColumnX - 8 * S, y - 156 * S, AltBoxWidth + 92 * S, 180 * S));
+        if (cfg.HeadingTape)
+        {
+            float half = 0.22f * H * Mathf.Clamp(cfg.HudScale, 0.7f, 1.5f);
+            panelRects.Add(new Rect(W * 0.5f - half, H * (1 - cfg.TapeY) - 42 * S, 2 * half, 76 * S));
+        }
+        foreach (var rect in panelRects) panelTop = Mathf.Max(panelTop, rect.yMax);
+        if (ballRadius > 0f) panelTop = Mathf.Max(panelTop, ball.y + ballRadius);
+        if (panelTop <= 0f) return;
+        CutLines(farSegs);
+        for (int n = lbls.Count - 1; n >= 0; --n)
+            if (lbls[n].Far && IntersectsPanel(lbls[n].P, lbls[n].Size)) lbls.RemoveAt(n);
     }
 
     void ReadInstrumentBounds()

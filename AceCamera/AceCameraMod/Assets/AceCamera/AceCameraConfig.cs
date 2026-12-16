@@ -20,6 +20,19 @@ public class AceCameraProfile
 
     public string Name = "Rigid";
 
+    public bool LevelHorizon;
+    public float UiScale = 0f;                          // 0 = auto
+    public bool ShowButton = true;
+    public Vector2 ButtonPos = new Vector2(-1f, -1f);   // -1 = default slot on left mod bar
+    public KeyCode KeyMenu = KeyCode.None;
+    public KeyCode KeyButton = KeyCode.Insert;          // common hide/show all mod buttons
+    public KeyCode KeyProfile = KeyCode.None;           // optional cycle through saved profiles
+    public KeyCode KeyView = KeyCode.None;              // optional direct jump to Ace Camera
+    public KeyCode KeyRecenter = KeyCode.None;          // optional manual recenter
+    public KeyCode KeyTargetHold = KeyCode.N;           // dedicated padlock key (N, Mouse2, Mouse3=M4, Mouse4=M5, None)
+    public bool TargetKeyHoldEnabled = true;            // game NextTarget key: short tap = switch target, long hold = padlock
+    public float TargetKeyHoldTime = 0.22f;             // s, hold threshold for game NextTarget key
+
     // Framing
     public float BasePitch = 7.5f;         // deg, elevation behind aircraft (vanilla Chase is 15)
     public float AimHeight = 0.75f;        // m, vertical framing offset along camera-up
@@ -54,10 +67,33 @@ public class AceCameraProfile
         return (AceCameraProfile)MemberwiseClone();
     }
 
+    internal void CopyPreferencesFrom(AceCameraProfile source)
+    {
+        LevelHorizon = source.LevelHorizon;
+        UiScale = source.UiScale;
+        ShowButton = source.ShowButton;
+        ButtonPos = source.ButtonPos;
+        KeyMenu = source.KeyMenu;
+        KeyButton = source.KeyButton;
+        KeyProfile = source.KeyProfile;
+        KeyView = source.KeyView;
+        KeyRecenter = source.KeyRecenter;
+        KeyTargetHold = source.KeyTargetHold;
+        TargetKeyHoldEnabled = source.TargetKeyHoldEnabled;
+        TargetKeyHoldTime = source.TargetKeyHoldTime;
+    }
+
     public void CopySettingsFrom(AceCameraProfile source)
     {
         if (source == null) return;
-        string keepName = Name;
+        CopyPreferencesFrom(source);
+        CopyMotionFrom(source);
+    }
+
+    // Presets change the camera response while retaining controls and leveling.
+    public void CopyMotionFrom(AceCameraProfile source)
+    {
+        if (source == null) return;
         BasePitch = source.BasePitch;
         AimHeight = source.AimHeight;
         AutoRecenter = source.AutoRecenter;
@@ -77,7 +113,6 @@ public class AceCameraProfile
         TargetHoldToggle = source.TargetHoldToggle;
         TargetHoldSpeed = source.TargetHoldSpeed;
         TargetHoldElevation = source.TargetHoldElevation;
-        Name = keepName;
     }
 
     public static AceCameraProfile CreatePreset(AceCameraPreset preset)
@@ -212,6 +247,7 @@ public class AceCameraProfile
     public void Clamp(string fallbackName = "Profile 1")
     {
         Name = SanitizeName(Name, fallbackName);
+        TargetKeyHoldTime = Mathf.Clamp(TargetKeyHoldTime, 0.10f, 0.50f);
         BasePitch = Mathf.Clamp(BasePitch, -15f, 30f);
         AimHeight = Mathf.Clamp(AimHeight, -3f, 5f);
         RecenterDelay = Mathf.Clamp(RecenterDelay, 0f, 3f);
@@ -237,17 +273,7 @@ public class AceCameraCommon
 
     public bool Enabled = true;
     public int ActiveProfile = 0;                       // 0..profiles.Count-1
-    public float UiScale = 0f;                          // 0 = auto
-    public bool ShowButton = true;
-    public Vector2 ButtonPos = new Vector2(-1f, -1f);   // -1 = default slot on left mod bar
-    public KeyCode KeyMenu = KeyCode.None;
-    public KeyCode KeyButton = KeyCode.Insert;          // common hide/show all mod buttons
-    public KeyCode KeyProfile = KeyCode.None;           // optional cycle through saved profiles
-    public KeyCode KeyView = KeyCode.None;              // optional direct jump to Ace Camera
-    public KeyCode KeyRecenter = KeyCode.None;          // optional manual recenter
-    public KeyCode KeyTargetHold = KeyCode.N;           // dedicated padlock key (N, Mouse2, Mouse3=M4, Mouse4=M5, None)
-    public bool TargetKeyHoldEnabled = true;            // game NextTarget key: short tap = switch target, long hold = padlock
-    public float TargetKeyHoldTime = 0.22f;             // s, hold threshold for game NextTarget key
+    internal bool LegacyPreferences;
 }
 
 public static class AceCameraConfigIO
@@ -331,6 +357,9 @@ public static class AceCameraConfigIO
             return;
         }
 
+        // Older files put these keys above the first profile. Apply them as
+        // defaults before reading overrides in each named section.
+        var defaults = new AceCameraProfile();
         AceCameraProfile section = null;
         AceCameraProfile flatFallback = null;
         AceCameraProfile legacyRigid = null;
@@ -361,6 +390,7 @@ public static class AceCameraConfigIO
                     if (legacyRigid == null)
                     {
                         legacyRigid = AceCameraProfile.CreateRigidDefaults();
+                        legacyRigid.CopyPreferencesFrom(defaults);
                         if (profiles.Count < AceCameraCommon.MaxProfiles) profiles.Add(legacyRigid);
                     }
                     section = legacyRigid;
@@ -370,6 +400,7 @@ public static class AceCameraConfigIO
                     if (legacyDynamic == null)
                     {
                         legacyDynamic = AceCameraProfile.CreateDynamicDefaults();
+                        legacyDynamic.CopyPreferencesFrom(defaults);
                         if (profiles.Count < AceCameraCommon.MaxProfiles) profiles.Add(legacyDynamic);
                     }
                     section = legacyDynamic;
@@ -379,6 +410,7 @@ public static class AceCameraConfigIO
                     if (profiles.Count < AceCameraCommon.MaxProfiles)
                     {
                         AceCameraProfile p = AceCameraProfile.CreateDefaultForSlot(profiles.Count);
+                        p.CopyPreferencesFrom(defaults);
                         profiles.Add(p);
                         section = p;
                     }
@@ -405,7 +437,9 @@ public static class AceCameraConfigIO
                 }
                 else
                 {
-                    if (!SetCommonKey(common, k, v, ref pendingProfileName))
+                    if (SetPreference(defaults, k, v))
+                        common.LegacyPreferences = true;
+                    else if (!SetCommonKey(common, k, v, ref pendingProfileName))
                     {
                         if (flatFallback == null) flatFallback = AceCameraProfile.CreateRigidDefaults();
                         SetProfileKey(flatFallback, k, v);
@@ -425,6 +459,7 @@ public static class AceCameraConfigIO
             {
                 profiles[0] = flatFallback;
             }
+            foreach (var p in profiles) p.CopyPreferencesFrom(defaults);
         }
 
         for (int i = 0; i < profiles.Count; i++)
@@ -439,7 +474,6 @@ public static class AceCameraConfigIO
         }
 
         common.ActiveProfile = Mathf.Clamp(common.ActiveProfile, 0, profiles.Count - 1);
-        common.TargetKeyHoldTime = Mathf.Clamp(common.TargetKeyHoldTime, 0.10f, 0.50f);
     }
 
     static bool IsProfileSectionHeader(string secName)
@@ -518,6 +552,16 @@ public static class AceCameraConfigIO
                     c.ActiveProfile = Mathf.Max(0, Mathf.RoundToInt(ParseFinite(v)));
                 }
                 return true;
+            default:
+                return false;
+        }
+    }
+
+    static bool SetPreference(AceCameraProfile c, string k, string v)
+    {
+        switch (k)
+        {
+            case "levelhorizon": c.LevelHorizon = Cfg.B(v); return true;
             case "uiscale": c.UiScale = ParseFinite(v); return true;
             case "button": c.ShowButton = Cfg.B(v); return true;
             case "buttonpos": c.ButtonPos = ParseButtonPosition(v); return true;
@@ -535,8 +579,7 @@ public static class AceCameraConfigIO
                 return true;
             case "targetkeyhold": c.TargetKeyHoldEnabled = Cfg.B(v); return true;
             case "targetkeyholdtime": c.TargetKeyHoldTime = Mathf.Clamp(ParseFinite(v), 0.10f, 0.50f); return true;
-            default:
-                return false;
+            default: return false;
         }
     }
 
@@ -545,6 +588,7 @@ public static class AceCameraConfigIO
         switch (k)
         {
             case "name": p.Name = v; break;
+            default: SetPreference(p, k, v); break;
             case "basepitch": p.BasePitch = ParseFinite(v); break;
             case "aimheight": p.AimHeight = ParseFinite(v); break;
             case "recenter": p.AutoRecenter = Cfg.B(v); break;
@@ -585,17 +629,6 @@ public static class AceCameraConfigIO
         sb.AppendLine(Cfg.Header("AceCamera", version, "Edit and save; changes apply within 1 second."));
         Cfg.Line(sb, "enabled", Cfg.Bs(c.Enabled), "enable Ace Camera view mode in the flight camera cycle");
         Cfg.Line(sb, "profile", (active + 1).ToString(CultureInfo.InvariantCulture), "active profile index (1..N) or profile name");
-        Cfg.Line(sb, "uiscale", Cfg.Fs(c.UiScale), "menu size, 0 = auto");
-        Cfg.Line(sb, "button", Cfg.Bs(c.ShowButton), "on-screen button (Insert hides/shows all mod buttons)");
-        Cfg.Line(sb, "buttonpos", Cfg.V2s(c.ButtonPos), "screen fraction, -1 = default slot on left mod bar");
-        Cfg.Line(sb, "key_menu", Cfg.KeyName(c.KeyMenu), "Unity KeyCode name or None (no Ctrl/Shift/Alt held)");
-        Cfg.Line(sb, "key_button", Cfg.KeyName(c.KeyButton), "hide/show all mod buttons");
-        Cfg.Line(sb, "key_profile", Cfg.KeyName(c.KeyProfile), "cycle through saved profiles");
-        Cfg.Line(sb, "key_view", Cfg.KeyName(c.KeyView), "jump directly to Ace Camera view");
-        Cfg.Line(sb, "key_recenter", Cfg.KeyName(c.KeyRecenter), "recenter camera behind aircraft");
-        Cfg.Line(sb, "key_target_hold", Cfg.KeyName(c.KeyTargetHold), "dedicated target hold key (e.g. N, Mouse2, Mouse3=M4, Mouse4=M5; works while holding Shift/Ctrl)");
-        Cfg.Line(sb, "targetkeyhold", Cfg.Bs(c.TargetKeyHoldEnabled), "game Next Target key: short tap switches target, long hold activates target hold");
-        Cfg.Line(sb, "targetkeyholdtime", Cfg.Fs(c.TargetKeyHoldTime), "hold threshold for Next Target key (s, 0.10..0.50)");
 
         for (int i = 0; i < count; i++)
         {
@@ -611,6 +644,18 @@ public static class AceCameraConfigIO
     {
         sb.Append('[').Append(sectionName).AppendLine("]");
         Cfg.Line(sb, "name", p.Name, "display name shown in the profile dropdown");
+        Cfg.Line(sb, "levelhorizon", Cfg.Bs(p.LevelHorizon), "keep the horizon level in this profile");
+        Cfg.Line(sb, "uiscale", Cfg.Fs(p.UiScale), "menu size, 0 = auto");
+        Cfg.Line(sb, "button", Cfg.Bs(p.ShowButton), "on-screen button (Insert hides/shows all mod buttons)");
+        Cfg.Line(sb, "buttonpos", Cfg.V2s(p.ButtonPos), "screen fraction, -1 = default slot on left mod bar");
+        Cfg.Line(sb, "key_menu", Cfg.KeyName(p.KeyMenu), "Unity KeyCode name or None (no Ctrl/Shift/Alt held)");
+        Cfg.Line(sb, "key_button", Cfg.KeyName(p.KeyButton), "toggle the camera button");
+        Cfg.Line(sb, "key_profile", Cfg.KeyName(p.KeyProfile), "cycle through saved profiles");
+        Cfg.Line(sb, "key_view", Cfg.KeyName(p.KeyView), "jump directly to Ace Camera view");
+        Cfg.Line(sb, "key_recenter", Cfg.KeyName(p.KeyRecenter), "recenter camera behind aircraft");
+        Cfg.Line(sb, "key_target_hold", Cfg.KeyName(p.KeyTargetHold), "dedicated target hold key (e.g. N, Mouse2, Mouse3=M4, Mouse4=M5; works while holding Shift/Ctrl)");
+        Cfg.Line(sb, "targetkeyhold", Cfg.Bs(p.TargetKeyHoldEnabled), "game Next Target key: short tap switches target, long hold activates target hold");
+        Cfg.Line(sb, "targetkeyholdtime", Cfg.Fs(p.TargetKeyHoldTime), "hold threshold for Next Target key (s, 0.10..0.50)");
         Cfg.Line(sb, "basepitch", Cfg.Fs(p.BasePitch), "default elevation angle behind aircraft (deg)");
         Cfg.Line(sb, "aimheight", Cfg.Fs(p.AimHeight), "vertical framing offset above aircraft (m)");
         Cfg.Line(sb, "recenter", Cfg.Bs(p.AutoRecenter), "auto-recenter after manual look stops");

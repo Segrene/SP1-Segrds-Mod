@@ -85,14 +85,14 @@ public static partial class FlightHudTests
         Check(center.x > half && center.y > half && center.y + half < 1024f, "narrow display and low columns");
         Rect bar = (Rect)Call(hud, "RangeBar");
         float edge = bar.xMin;
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 8; i++)
         {
             Rect cell = (Rect)Call(hud, "RangeCell", i);
             if (Mathf.Abs(edge - cell.xMin) > 0.01f) throw new Exception("Range cell gap");
             edge = cell.xMax;
         }
         Check(bar.yMin > 1024f - center.y + half && bar.yMax < 1024f && bar.xMin >= 0 &&
-            Mathf.Abs(edge - bar.xMax) < 0.01f, "seven aligned range controls below map");
+            Mathf.Abs(edge - bar.xMax) < 0.01f, "eight aligned range controls below map");
 
         // A small asymmetric island tests the height sampler without any game files.
         const int resolution = 129;
@@ -300,8 +300,9 @@ public static partial class FlightHudTests
         labels.RemoveAt(labels.Count - 1);
         Set(hud, "mapVisible", false);
         Call(hud, "DrawRangeBar", new Color(0.35f, 1f, 0.45f, 0.9f));
-        Check(labels.Count >= 9 && (string)Read(labels[labels.Count - 7], "S") == "AUTO" &&
-            (string)Read(labels[labels.Count - 1], "S") == "80", "range bar captions");
+        Check(labels.Count >= 10 && (string)Read(labels[labels.Count - 8], "S") == "A" &&
+            (string)Read(labels[labels.Count - 2], "S") == "80" &&
+            (string)Read(labels[labels.Count - 1], "S") == "W", "range bar captions");
         Check(labels.Count >= 2 && (string)Read(labels[0], "S") == "10 km" && (string)Read(labels[1], "S") == "N", "range and north labels");
 
         var old = RenderTexture.active;

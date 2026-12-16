@@ -7,7 +7,8 @@ public partial class FlightHud
     // 진행 중인 작업과 화면에 표시할 지도의 좌표를 분리해 갱신 중에도 이전 지도를 쓸 수 있다.
     sealed class TerrainChart
     {
-        const int N = 448, Rows = 32;
+        const int Rows = 32;
+        readonly int N;
         const float Border = 1.85f;
         struct Tile
         {
@@ -16,9 +17,17 @@ public partial class FlightHud
         }
 
         readonly List<Tile> tiles = new List<Tile>();
-        readonly float[,] samples = new float[Rows, N];
-        readonly float[] heights = new float[N * N];
-        readonly Color32[] pixels = new Color32[N * N];
+        readonly float[,] samples;
+        readonly float[] heights;
+        readonly Color32[] pixels;
+        public TerrainChart() : this(448) { }
+        public TerrainChart(int size)
+        {
+            N = size;
+            samples = new float[Rows, N];
+            heights = new float[N * N];
+            pixels = new Color32[N * N];
+        }
         public static readonly Color32 Ocean = new Color32(8, 29, 42, 235);
         public Texture2D Texture;
         public Vector2 Center;

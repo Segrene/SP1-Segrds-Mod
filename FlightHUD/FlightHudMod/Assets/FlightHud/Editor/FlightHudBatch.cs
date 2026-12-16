@@ -15,7 +15,7 @@ public static class FlightHudBatch
     const string ObjectName = "FlightHud";
     const string ModName = "FlightHUD";   // the game finds the Workshop item by this name; do not change after publishing
     const string ModAuthor = "Segrene";
-    const string ModDescription = "v" + FlightHud.Version + " - Flight HUD with a terrain minimap, horizon, pitch ladder, flight path marker, speed, altitude, heading, fuel, throttle, activation groups, warnings, weapon list and lock-on circle.";
+    const string ModDescription = "v" + FlightHud.Version + " - Flight HUD with a terrain minimap, world map route planner, 3D waypoint guidance, horizon, pitch ladder, flight path marker, speed, altitude, heading, fuel, throttle, activation groups, warnings, weapon list and lock-on circle.";
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     static Type FindType(string fullName)

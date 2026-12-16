@@ -270,14 +270,19 @@ public partial class FlightHud
     {
         Rect bar = RangeBar();
         float unit = bar.width / 8f;
-        return new Rect(bar.x + (i == 0 ? 0 : i + 1) * unit, bar.y, i == 0 ? 2 * unit : unit, bar.height);
+        return new Rect(bar.x + i * unit, bar.y, unit, bar.height);
     }
 
-    bool MapButtonsActive() => cfg.Minimap && HudVisible() && !win.Open &&
+    bool MapButtonsActive() => !worldOpen && cfg.Minimap && HudVisible() && !win.Open &&
         !(GetStatic(pAnyDialogs) is bool dialog && dialog) && !GameMenuOpen();
 
     void MapInput()
     {
+        if (GUI.Button(RangeCell(MapRanges.Length), GUIContent.none, GUIStyle.none))
+        {
+            OpenPlanner();
+            return;
+        }
         for (int i = 0; i < MapRanges.Length; i++)
         {
             if (GUI.Button(RangeCell(i), GUIContent.none, GUIStyle.none) && cfg.MapRange != MapRanges[i])
@@ -295,14 +300,15 @@ public partial class FlightHud
         faint.a *= 0.46f;
         Rect bar = RangeBar();
         Box(bar.xMin, bar.yMin, bar.xMax, bar.yMax, w, faint);
-        for (int i = 0; i < MapRanges.Length; i++)
+        for (int i = 0; i <= MapRanges.Length; i++)
         {
             Rect cell = RangeCell(i);
-            bool selected = cfg.MapRange == MapRanges[i];
+            bool world = i == MapRanges.Length;
+            bool selected = !world && cfg.MapRange == MapRanges[i];
             if (i > 0) Line(G(cell.x, cell.yMin), G(cell.x, cell.yMax), w, faint, false);
             if (selected) Box(cell.xMin, cell.yMin, cell.xMax, cell.yMax, 1.65f * w, ink);
-            Label(G(cell.center.x, cell.center.y), RangeNames[i], Mathf.RoundToInt(cell.height * 0.55f),
-                TextAnchor.MiddleCenter, selected ? Color.white : ink, false, cell.width - 4f * w);
+            Label(G(cell.center.x, cell.center.y), world ? "W" : i == 0 ? "A" : RangeNames[i], Mathf.RoundToInt(cell.height * 0.55f),
+                TextAnchor.MiddleCenter, world ? RouteInk : selected ? Color.white : ink, false, cell.width - 4f * w);
         }
     }
 
@@ -319,10 +325,12 @@ public partial class FlightHud
         }
     }
 
+    readonly List<Rect> runwayLabels = new List<Rect>();
     void DrawAirports()
     {
         float s = map.Scale;
         Color ink = new Color(0.48f, 0.92f, 1f);
+        runwayLabels.Clear();
         foreach (var site in airports)
         {
             Vector2 p = map.Offset(site.Position - map.Player);
@@ -337,6 +345,11 @@ public partial class FlightHud
             if (Mathf.Abs(p.y + dy - map.Center.y) > map.Half - 26f * s) dy = -dy;
             float limit = map.Half - 42f * s;
             Vector2 text = new Vector2(Mathf.Clamp(p.x, map.Center.x - limit, map.Center.x + limit), p.y + dy);
+            var box = new Rect(text.x - 37 * s, text.y - 7 * s, 74 * s, 14 * s);
+            bool overlap = false;
+            foreach (var other in runwayLabels) if (box.Overlaps(other)) { overlap = true; break; }
+            if (overlap) continue;
+            runwayLabels.Add(box);
             Label(text, site.Name, Mathf.Max(8, Mathf.RoundToInt(11f * s)), TextAnchor.MiddleCenter, ink, false, 74f * s);
         }
     }

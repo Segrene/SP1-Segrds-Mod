@@ -1,4 +1,4 @@
-// FlightHud.cs - SimplePlanes 시점별 비행 HUD 모드 스크립트. v1.17.1
+// FlightHud.cs - SimplePlanes 시점별 비행 HUD 모드 스크립트. v1.18
 //
 // 화면 구성
 //   원거리(카메라 중심 5000 m) 요소: 지평선 링(+ 나침반 눈금), 피치 래더(±90 도는 점), 보어사이트(기수 방향 +).
@@ -34,7 +34,7 @@
 //   HUD 버튼과 메뉴는 스크린샷 모드와 대화상자일 때만 숨긴다 (게임 메뉴가 열린 일시정지 상태에서도 설정할 수 있게).
 //
 // 조작: 왼쪽 끝 모드 버튼 줄 1번 칸의 "HUD" 버튼(끌어서 옮길 수 있음)으로 여는 OnGUI 메뉴. 버튼·창·메시지·클릭 차단은
-//   공용 UI 코드(ModUi.cs)로 그린다.
+//   공용 UI 코드(ModUi.cs, 원본 project-files/mod-ui)로 그린다. 규칙: mod-ui/모드_UI_통일안.md
 //   메뉴 위쪽 Third person / First person 탭으로 두 프로필을 언제든 편집한다. 시점이 바뀌면 그 시점의 탭으로 옮긴다.
 //   단축키 (수정키 없이, 글자 입력 중이 아닐 때만, cfg 의 key_* 로 변경): 숫자패드 * HUD 켜기/끄기, Insert 화면 버튼 숨기기(모든 모드 공통),
 //   key_menu 메뉴 (기본 없음).
@@ -57,7 +57,7 @@ using SgModUi;
 
 public partial class FlightHud : MonoBehaviour
 {
-    public const string Version = "1.17.1";
+    public const string Version = "1.18";
 
     // ---------------- 설정값 (flighthud.cfg) ----------------
     class Settings
@@ -151,16 +151,24 @@ public partial class FlightHud : MonoBehaviour
     {
         Camera.onPreCull += OnCamPreCull;
         Camera.onPostRender += OnCamPostRender;
+        SubscribePlannerEvents();
+        if (instance == this) routePass = StartCoroutine(RenderRoute());
     }
 
     void OnDisable()
     {
         Camera.onPreCull -= OnCamPreCull;
         Camera.onPostRender -= OnCamPostRender;
+        UnsubscribePlannerEvents();
+        if (routePass != null) StopCoroutine(routePass);
+        routePass = null;
+        ResetPlanner();
         ClearMap();
         if (markerMaterial != null) Destroy(markerMaterial);
         stockMarkers = null;
         incomingMarkers = null;
+        blocker.Destroy();
+        GameKeyboard.Release();
     }
 
     void OnDestroy()
@@ -415,7 +423,12 @@ public partial class FlightHud : MonoBehaviour
         sb.AppendLine("groundtime = " + s.GroundTime.ToString(IC) + "   # PULL UP when terrain or sea is closer than this many seconds along the flight path");
     }
 
-    static float F(string s) { return float.Parse(s.Trim(), IC); }
+    static float F(string s)
+    {
+        float value = float.Parse(s.Trim(), IC);
+        if (float.IsNaN(value) || float.IsInfinity(value)) throw new FormatException("Invalid number");
+        return value;
+    }
     static bool B(string s) { s = s.Trim().ToLowerInvariant(); return s == "true" || s == "1" || s == "yes" || s == "on"; }
     static string Bs(bool b) { return b ? "true" : "false"; }
     static Color Col(string s) { return Cfg.Col(s); }
@@ -689,10 +702,10 @@ public partial class FlightHud : MonoBehaviour
     {
         if (saveAt >= 0f && Time.realtimeSinceStartup >= saveAt) { saveAt = -1f; SaveConfig(); }
         Reflect();
-        if (watcher != null && watcher.Changed()) { if (LoadConfig()) Show("cfg reloaded"); }
+        if (saveAt < 0f && watcher != null && watcher.Changed()) { if (LoadConfig()) Show("cfg reloaded"); }
         GameKeyboard.Update();
         // 공용 규칙: 수정키 없이, 글자 입력 중이 아닐 때만 (Keys.Blocked)
-        if (!Keys.Blocked())
+        if (!worldOpen && Application.isFocused && !Keys.Blocked())
         {
             if (Keys.Pressed(common.KeyHud)) { common.HudOn = !common.HudOn; Show(common.HudOn ? "HUD on" : "HUD off"); MarkDirty(); }
             if (Keys.Pressed(common.KeyMenu)) ToggleMenu();
@@ -711,6 +724,7 @@ public partial class FlightHud : MonoBehaviour
         UpdateUnits();
         if (haveData) UpdateWarnings();
         UpdateMap();
+        UpdatePlanner();
     }
 
     bool InLevel()
@@ -723,6 +737,16 @@ public partial class FlightHud : MonoBehaviour
         catch (Exception) { return false; }
     }
 
+    bool InFlight()
+    {
+        try
+        {
+            var gs = FlightHudServiceProvider.Instance.GameState;
+            return gs != null && gs.IsInLevel && !gs.IsInDesigner;
+        }
+        catch (Exception) { return false; }
+    }
+
     void ReadFlightData()
     {
         haveData = false;
@@ -731,7 +755,15 @@ public partial class FlightHud : MonoBehaviour
         {
             nextFind = Time.realtimeSinceStartup + 0.5f;
             var a = FindAircraft();
-            if (!ReferenceEquals(a, ac)) { ac = a; lastTas = -1f; accel = 0f; gLoad = 1f; nextBounds = 0f; }
+            if (!ReferenceEquals(a, ac))
+            {
+                route.Restart();
+                ac = a;
+                lastTas = -1f;
+                accel = vs = 0f;
+                gLoad = 1f;
+                nextBounds = 0f;
+            }
         }
         if (!Alive(ac)) return;
         try
@@ -935,14 +967,14 @@ public partial class FlightHud : MonoBehaviour
 
     void OnCamPreCull(Camera c)
     {
-        if (c != null && c == mainCam && builtFrame != Time.frameCount) BuildFrame();
+        if (!worldOpen && c != null && c == mainCam && builtFrame != Time.frameCount) BuildFrame();
     }
 
     // 같은 카메라 패스에서 색과 블렌딩을 공유하고 가림 여부만 깊이 검사로 결정한다.
     // 기체가 두 카메라 경계에 걸치면 뒤쪽 선은 먼저, 앞쪽 선은 가까운 카메라에서 마지막에 그린다.
     void OnCamPostRender(Camera c)
     {
-        if (builtFrame != Time.frameCount || farDrawnFrame == Time.frameCount || farSegs.Count == 0) return;
+        if (worldOpen || builtFrame != Time.frameCount || farDrawnFrame == Time.frameCount || farSegs.Count == 0) return;
         Camera target = mainCam;
         if (PlaneCamUsable && (depthD < planeCam.farClipPlane ||
             (!cfg.DrawBehind && nearestAircraftDepth <= planeCam.farClipPlane)))
@@ -956,7 +988,8 @@ public partial class FlightHud : MonoBehaviour
     // FlightHudGui.OnGUI 에서 부른다 (GUI.depth 10, 메뉴보다 아래)
     internal void HudGUI()
     {
-        if (mapVisible && MapButtonsActive()) MapInput();
+        if (worldOpen) return;
+        if (InLevel() && mapVisible && MapButtonsActive()) MapInput();
         if (Event.current.type != EventType.Repaint) return;
         if (!InLevel()) return;
         if (builtFrame != Time.frameCount) BuildFrame();
@@ -967,16 +1000,23 @@ public partial class FlightHud : MonoBehaviour
         FlushLabels();
     }
 
-    void BuildFrame()
+    void ClearFrame()
     {
-        builtFrame = Time.frameCount;
         mapVisible = false;
         farSegs.Clear();
         topSegs.Clear();
         lbls.Clear();
+        routeSegs.Clear();
+        routeLabels.Clear();
+    }
+
+    void BuildFrame()
+    {
+        builtFrame = Time.frameCount;
+        ClearFrame();
         if (mainCam == null || !HudVisible()) return;
         try { BuildHud(); }
-        catch (Exception e) { Show("draw error " + e.GetType().Name + ": " + e.Message); farSegs.Clear(); topSegs.Clear(); lbls.Clear(); }
+        catch (Exception e) { Show("draw error " + e.GetType().Name + ": " + e.Message); ClearFrame(); }
     }
 
     void BuildHud()
@@ -1019,8 +1059,41 @@ public partial class FlightHud : MonoBehaviour
         if (cfg.WeaponPanel || cfg.LockCircle) BuildWeapons(c);
         BuildWarnings();
         ClipInstruments();
+        ClipFixedReadouts();
         if (cfg.Minimap) BuildMap(c);
         if (cfg.Incoming) DrawIncoming();
+        BuildRoute();
+    }
+
+    // Sample route lines against aircraft colliders for external-view occlusion.
+    readonly List<Seg> clipped = new List<Seg>(512);
+    void ClipAircraft(List<Seg> lines)
+    {
+        clipped.Clear();
+        foreach (var line in lines)
+        {
+            if (Mathf.Max(line.A.x, line.B.x) < 0f || Mathf.Min(line.A.x, line.B.x) > W ||
+                Mathf.Max(line.A.y, line.B.y) < 0f || Mathf.Min(line.A.y, line.B.y) > H) continue;
+            var delta = line.B - line.A;
+            int steps = Mathf.Clamp(Mathf.CeilToInt(delta.magnitude / (8f * S)), 1, 96);
+            int start = -1;
+            for (int n = 0; n <= steps; ++n)
+            {
+                bool visible = n < steps && !LabelBehindAircraft(line.A + delta * ((n + 0.5f) / steps));
+                if (visible && start < 0) start = n;
+                if (visible || start < 0) continue;
+                var part = line;
+                float a = (float)start / steps, b = (float)n / steps;
+                part.A = line.A + delta * a;
+                part.B = line.A + delta * b;
+                part.CA = Color.Lerp(line.CA, line.CB, a);
+                part.CB = Color.Lerp(line.CA, line.CB, b);
+                clipped.Add(part);
+                start = -1;
+            }
+        }
+        lines.Clear();
+        lines.AddRange(clipped);
     }
 
     // ---- 투영 ----
@@ -1633,7 +1706,7 @@ public partial class FlightHud : MonoBehaviour
 
     readonly ModWindow win = new ModWindow(0x464855, "Flight HUD " + Version);
     readonly ScreenButton btn = new ScreenButton(1);   // 모드 버튼 줄 1번 칸 (0번은 ViewDistance)
-    readonly NguiBlocker blocker = new NguiBlocker("FlightHud", 3);
+    readonly NguiBlocker blocker = new NguiBlocker("FlightHud", 4);
     Rect menuOpenRect, buttonRect;
     float drawnScale = 1f;
     static bool foldElements = false, foldFade = false, foldLayout = false, foldColor = true, foldWarn = false, foldAdvanced = false;
@@ -1670,6 +1743,18 @@ public partial class FlightHud : MonoBehaviour
         float s = UiScale;
         drawnScale = s;
         menuOpenRect = buttonRect = new Rect();
+        if (worldOpen)
+        {
+            // The aircraft can unload between Update and the last GUI repaint.
+            if (!InFlight() || !Alive(ac) || !haveData)
+            {
+                ClosePlanner();
+                return;
+            }
+            GUI.depth = -200;
+            DrawPlanner();
+            return;
+        }
         // 공용 규칙: 버튼·메뉴는 메인 메뉴·디자이너·비행 어디서나 보이고, 스크린샷 모드·게임 대화상자에서만 숨긴다
         // (HUD 자체는 비행 중에만, hidewithui 설정을 따름)
         if (GameUi.HideModUi) return;
@@ -1864,6 +1949,7 @@ public partial class FlightHud : MonoBehaviour
         blocker.Set(0, menuOpenRect.width > 0f, menuOpenRect, drawnScale);
         blocker.Set(1, buttonRect.width > 0f, buttonRect, drawnScale);
         blocker.Set(2, mapVisible && MapButtonsActive(), RangeBar(), 1f);
+        blocker.Set(3, worldOpen, new Rect(0, 0, Screen.width, Screen.height), 1f);
     }
 }
 
@@ -1875,7 +1961,7 @@ public class FlightHudGui : MonoBehaviour
     void OnGUI()
     {
         GUI.depth = 10;
-        if (Owner != null) Owner.HudGUI();
+        if (Owner != null && Owner.isActiveAndEnabled) Owner.HudGUI();
     }
 }
 

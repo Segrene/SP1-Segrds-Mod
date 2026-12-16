@@ -1,7 +1,7 @@
 [h1]Fly with the HUD, even in third person[/h1]
 Press [b]F9[/b] to hide the default SimplePlanes interface and keep the view shown above. Bank over a runway or swing the camera around your aircraft. The horizon and pitch ladder stay level with the world, and the minimap follows your aircraft as you look around.
 
-[b]v1.17.1[/b] fixes missile warnings that could linger on the HUD and minimap after tracking stopped.
+[b]v1.18[/b] adds a full-screen [b]World Map[/b] route planner with 3D waypoint guidance and gates, plus readout overlap clipping when the stock UI is hidden.
 
 FlightHUD works on its own in [b]SimplePlanes 1[/b]. If you like a chase camera, try it with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838]AceCamera[/url].
 
@@ -21,12 +21,15 @@ FlightHUD works on its own in [b]SimplePlanes 1[/b]. If you like a chase camera,
 [*][b]Warnings[/b] — Adjust STALL and PULL UP thresholds and colors for each view.
 [/list]
 
-[h2]Terrain minimap[/h2]
-Click [b]AUTO[/b] below the map to follow the selected target's distance. With no selection, the map returns to 10 km. For a fixed range, pick [b]2, 5, 10, 20, 40 or 80 km[/b]. Range runs from the center to the edge.
+[h2]Terrain minimap & World Map route planner[/h2]
+Click [b]A[/b] below the minimap for automatic range (tracks selected target distance, or 10 km with no selection), pick a fixed range ([b]2, 5, 10, 20, 40 or 80 km[/b]), or click [b]W[/b] to open the full-screen [b]World Map[/b].
 
-The white arrow is your aircraft. Cyan markers show runways. An amber ring or edge arrow marks your selection. Open [b]Minimap[/b] to switch between heading up and north up, resize the map or hide markers.
-
-The map uses terrain loaded by the game. Give it a moment to fill in after a move or zoom. Buildings and mesh-only scenery are omitted.
+[list]
+[*]The white arrow is your aircraft. Cyan markers show runways. An amber ring or edge arrow marks your selection. Open [b]Minimap[/b] to switch between heading up and north up, resize the map or hide markers.
+[*]In the [b]World Map[/b], click to add waypoints (up to 64), drag waypoints to reposition them, zoom with the mouse wheel, pan by dragging, and adjust each waypoint's altitude with the text box or [b]-100 / +100[/b] buttons.
+[*]Planned routes render in 3D space with smooth curves, 500 m gates, waypoint markers and labels, and also appear on the minimap. Toggle [b]HUD route[/b] on/off, reset progress, or clear all from the side panel. Routes stay across Retry/Restart on the same map.
+[*]Terrain relief uses terrains currently loaded by the game (distant unloaded islands appear as ocean until you move closer or increase ViewDistance, while all runways across the map remain shown). Give it a moment to fill in after a move or zoom. Buildings and mesh-only scenery are omitted.
+[/list]
 
 [h2]Combat display[/h2]
 [list]
@@ -37,7 +40,7 @@ The map uses terrain loaded by the game. Give it a moment to fill in after a mov
 [/list]
 
 [h2]Make it yours[/h2]
-Choose game, metric or aviation units. Adjust colors, scale, column positions and ladder spacing. You can draw lines behind the aircraft, keep them clear of the navball and fade them near the screen edges.
+Choose game, metric or aviation units. Adjust colors, scale, column positions and ladder spacing. You can draw lines behind the aircraft, keep them clear of the navball and HUD readouts, and fade them near the screen edges.
 
 Settings carry over from earlier versions. To change hotkeys on Windows, edit [i]%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\FlightHUD\flighthud.cfg[/i].
 

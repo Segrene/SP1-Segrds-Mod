@@ -19,15 +19,13 @@
 //   (처음 실행 때 자동 생성, 메모장으로 고치면 1초 안에 자동으로 다시 읽음)
 //
 // 메뉴: 왼쪽 끝 모드 버튼 줄 0번 칸의 "VD 100%" 버튼(끌어서 이동). 메인 메뉴·디자이너·비행 어디서나 같은 버튼을 쓴다 (디자이너 툴바 버튼은 두지 않음).
-//   버튼·창·메시지는 공용 UI 코드(ModUi.cs)로 그린다.
+//   버튼·창·메시지는 공용 UI 코드(ModUi.cs, 원본 project-files/mod-ui)로 그린다. 규칙: mod-ui/모드_UI_통일안.md
 //   스크린샷 모드(F9)·게임 대화상자에서는 숨기고, 창·버튼 아래의 게임 UI 로는 클릭이 새지 않게 막는다.
 //
-// 단축키 (수정키 없이, 글자 입력 중이 아닐 때만. cfg 의 key_* 로 바꿀 수 있음):
-//   Home     설정 창 열기/닫기          Insert   화면 버튼 숨기기/보이기 (모든 모드 공통 키)
-//   PageUp   다음 단계로 늘리기          PageDown 이전 단계로 줄이기
-//   End      100% (기본값)으로
+// 단축키 (수정키 없이, 글자 입력 중이 아닐 때만. cfg 의 key_button 으로 바꿀 수 있음):
+//   Insert   화면 버튼 숨기기/보이기 (모든 모드 공통 키)
 // SimplePlanes 는 Ctrl+Shift 를 눌러도 그 키의 원래 동작(B = 스로틀 0 등)을 실행하고, 왼쪽 Ctrl/Shift 는 스로틀이다.
-// 그래서 비행·디자이너 어디서도 안 쓰는 키를, 수정키가 하나도 안 눌렸을 때만 받는다.
+// 그래서 비행·디자이너 어디서도 안 쓰는 키를, 수정키가 하나도 안 눌렸을 때만 받는다. 키 목록: manual/SimplePlanes_키보드_매핑.md
 //
 // 화면 문구는 게임 폰트 문제를 피하려고 영어로 둔다 (RefModel 모드와 같은 이유).
 // 게임에 UnityEngine.TerrainModule 이 없으면 파일 맨 위에 #define NO_TERRAIN 을 넣어 지형 부분을 뺀다.
@@ -58,20 +56,21 @@ public class ViewDistance : MonoBehaviour
     bool doShadow = false;
     float maxFar = 1000000f;      // 카메라 farClipPlane 상한 (m). 너무 크면 깊이 정밀도가 떨어져 깜빡임이 생길 수 있음
     float minCamFar = 1000f;      // 기준 거리가 이보다 짧은 카메라(기체·오버레이 전용 구간 카메라)는 건드리지 않음
+    float minFarFloor = 5000f;    // 100% 아래로 줄일 때 카메라 farClipPlane 하한 (m)
     bool doProximity = true;      // 섬·지형 불러오는 거리
     float maxLoad = 500000f;      // 불러오는 거리 상한 (m)
+    float minUnloadFloor = 3000f; // 100% 아래로 줄일 때 근접 오브젝트 언로드 하한 (m)
     bool doWater = true;          // 바다 평면 크기
-    float fogPercent = -1f;       // 안개만 따로 정하는 % (-1 이면 percent 를 따름). 섬은 멀리 불러오되 먼 곳은 옅은 대기로 흐리게 할 때
-    float[] steps = { 50f, 75f, 100f, 150f, 200f, 300f, 500f, 1000f };
+    float fogPercent = -1f;       // 안개만 따로 정하는 % (-1 = percent 따름, 0 = 안개 끄기/맑음, >0 = 별도 %)
     bool showHud = true;
     bool showButton = true;       // 화면에 설정 창 버튼 띄우기 (위치는 btn.Pos, 끌어서 옮기면 저장)
     string[] proxExclude = { "Cthulhu", "BrownPearl" };   // 불러오는 거리를 늘리지 않을 오브젝트 이름 (일부만 맞아도 됨). 이스터에그가 출발하자마자 뜨는 것 방지
-    KeyCode keyMenu = KeyCode.Home, keyUp = KeyCode.PageUp, keyDown = KeyCode.PageDown, keyReset = KeyCode.End, keyButton = KeyCode.Insert;
+    KeyCode keyButton = KeyCode.Insert;
     float uiScale = 0f;           // 설정 창 크기. 0 = 자동 (화면 높이 / 1080, 4K 면 2배)
 
-    const string Version = "1.9";
-    const float MinPercent = 10f;
-    const float MaxPercent = 10000f;
+    const string Version = "1.10";
+    const float MinPercent = ViewDistanceMath.MinPercent;
+    const float MaxPercent = ViewDistanceMath.MaxPercent;
 
     // ---- 기준값 추적 ----
     // has: 기준값을 잡았는지, baseV: 게임이 정한 값, setV: 우리가 마지막으로 넣은(그리고 다시 읽은) 값
@@ -108,7 +107,7 @@ public class ViewDistance : MonoBehaviour
 
     // ---- SimplePlanes 내부 (리플렉션으로 찾음, 못 찾으면 해당 기능만 조용히 꺼짐) ----
     bool spResolved;
-    Type plType, loaderType, envType, waterType;
+    Type plType, plTerrainType, loaderType, envType, waterType;
     FieldInfo fSyncSq, fAsyncSq, fUnloadSq, fFogMult, fWaterInst;
     MemberInfo loaderInstM, envInstM;
     MethodInfo mUpdateAll;
@@ -133,6 +132,7 @@ public class ViewDistance : MonoBehaviour
     // ---- 내부 ----
     static ViewDistance instance;
     static readonly CultureInfo IC = CultureInfo.InvariantCulture;
+    bool levelEventsSubbed;
     string dir, cfgPath;
     CfgWatcher watcher;
     float nextCfgCheck, nextCleanup, nextTerrainPass, saveAt = -1f;
@@ -153,7 +153,9 @@ public class ViewDistance : MonoBehaviour
 #endif
     string btnLabel;
     float btnLabelPct = float.NaN;
+    float btnLabelFogPct = float.NaN;
     bool btnLabelOn;
+    bool btnLabelDoFog;
 
     // ------------------------------------------------------------------ 수명
 
@@ -179,6 +181,7 @@ public class ViewDistance : MonoBehaviour
         if (Cfg.ReadVersion(cfgPath, "ViewDistance") != Version) SaveConfig();   // 새 이름(key_menu 등)과 순서로 다시 쓴다
         percentText = FormatPct(percent);
         ResolveSP();
+        SubscribeEvents();
         Show("loaded, " + Summary());
     }
 
@@ -186,20 +189,79 @@ public class ViewDistance : MonoBehaviour
     {
         Camera.onPreCull += OnCamPreCull;
         RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        SubscribeEvents();
     }
 
     void OnDisable()
     {
         Camera.onPreCull -= OnCamPreCull;
         RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        UnsubscribeEvents();
+        RestoreAll(true);
+        blocker.Destroy();
+        GameKeyboard.Release();
     }
 
     void OnDestroy()
     {
         if (instance != this) return;
-        GameKeyboard.Release();
+        if (saveAt >= 0f) { saveAt = -1f; SaveConfig(); }
+        UnsubscribeEvents();
+        RestoreAll(true);
         blocker.Destroy();
-        // 게임 값으로 되돌리고 나간다
+        GameKeyboard.Release();
+        instance = null;
+    }
+
+    void SubscribeEvents()
+    {
+        if (levelEventsSubbed) return;
+        try
+        {
+            var gs = SgServices.Instance.GameState;
+            if (gs != null)
+            {
+                gs.LevelExited += OnLevelExited;
+                gs.LevelRestarted += OnLevelRestarted;
+                levelEventsSubbed = true;
+            }
+        }
+        catch (Exception) { }
+    }
+
+    void UnsubscribeEvents()
+    {
+        if (!levelEventsSubbed) return;
+        try
+        {
+            var gs = SgServices.Instance.GameState;
+            if (gs != null)
+            {
+                gs.LevelExited -= OnLevelExited;
+                gs.LevelRestarted -= OnLevelRestarted;
+            }
+        }
+        catch (Exception) { }
+        levelEventsSubbed = false;
+    }
+
+    void OnLevelExited(object sender, EventArgs e)
+    {
+        RestoreAll(false);
+        ResetSceneTracks();
+        win.Close();
+    }
+
+    void OnLevelRestarted(object sender, EventArgs e)
+    {
+        RestoreAll(false);
+        ResetSceneTracks();
+        nextProxPass = 0f;
+        nextTerrainPass = 0f;
+    }
+
+    void RestoreAll(bool allowProximityUpdate)
+    {
         bool was = modEnabled;
         modEnabled = false;
         try
@@ -208,13 +270,55 @@ public class ViewDistance : MonoBehaviour
             globalsFrame = -1;
             ApplyGlobals();
             ApplyTerrains();
-            ApplyProximity();
+            if (allowProximityUpdate) ApplyProximity();
+            else RestoreProximityRanges();
             ApplyWater();
             ApplySkyProbe();
         }
         catch (Exception) { }
-        modEnabled = was;
-        instance = null;
+        finally { modEnabled = was; }
+    }
+
+    // 장면 전환 중에는 새 지형 로드를 유발하지 않고 거리 값만 원래대로 되돌린다.
+    void RestoreProximityRanges()
+    {
+        if (plType == null || fSyncSq == null || fAsyncSq == null || fUnloadSq == null) return;
+        foreach (var pair in prox)
+        {
+            var item = pair.Key;
+            if (item == null) continue;
+            var r = pair.Value;
+            try
+            {
+                RestoreRange(item, fSyncSq, r.sync);
+                RestoreRange(item, fAsyncSq, r.async);
+                RestoreRange(item, fUnloadSq, r.unload);
+            }
+            catch (Exception) { }
+        }
+    }
+
+    static void RestoreRange(UnityEngine.Object item, FieldInfo field, Track range)
+    {
+        if (range.has && !Same(range.setV, range.baseV) && Same((float)field.GetValue(item), range.setV))
+            field.SetValue(item, range.baseV);
+    }
+
+    void ResetSceneTracks()
+    {
+        cams.Clear();
+        prox.Clear();
+#if !NO_TERRAIN
+        terrains.Clear();
+#endif
+        waterTr = null;
+        waterX.has = false;
+        waterZ.has = false;
+        todSky = null;
+        probeFar.has = false;
+        fogStart.has = false;
+        fogEnd.has = false;
+        fogDensity.has = false;
     }
 
     // ------------------------------------------------------------------ SimplePlanes 내부 찾기
@@ -262,6 +366,7 @@ public class ViewDistance : MonoBehaviour
         try
         {
             plType = FindType("Assets.Scripts.Proximity.ProximityLoadedObject");
+            plTerrainType = FindType("Assets.Scripts.Proximity.ProximityLoadedTerrain");
             loaderType = FindType("Assets.Scripts.Proximity.ProximityLoader");
             if (plType != null)
             {
@@ -305,7 +410,7 @@ public class ViewDistance : MonoBehaviour
 
     // ------------------------------------------------------------------ 적용
 
-    float Factor { get { return modEnabled ? percent / 100f : 1f; } }
+    float Factor { get { return ViewDistanceMath.EffectiveFactor(modEnabled, percent); } }
 
     void OnCamPreCull(Camera cam) { lastPreCullFrame = Time.frameCount; ApplyCamera(cam, true); ApplyGlobals(); }
 
@@ -331,8 +436,7 @@ public class ViewDistance : MonoBehaviour
 
     static bool Same(float a, float b)
     {
-        if (float.IsNaN(a) || float.IsNaN(b)) return false;
-        return Mathf.Abs(a - b) <= 1e-5f * Mathf.Max(1f, Mathf.Abs(a));
+        return ViewDistanceMath.Same(a, b);
     }
 
     // 지금 값이 우리가 넣은 값과 다르면 게임이 바꾼 것이므로 새 기준값으로 삼고, 기준값 x 배율을 돌려준다
@@ -364,9 +468,10 @@ public class ViewDistance : MonoBehaviour
         float k = world ? Factor : 1f;
 
         {
-            float kk = doCamera ? k : 1f;
             float cur = cam.farClipPlane;
-            float want = Want(r.far, cur, kk, maxFar);
+            float want = world
+                ? ViewDistanceMath.ComputeCameraFarClip(r.far.baseV, cam.nearClipPlane, Factor, modEnabled, doCamera, maxFar, minFarFloor)
+                : r.far.baseV;
             if (want <= cam.nearClipPlane) want = cur;
             if (!Same(cur, want)) cam.farClipPlane = want;
             r.far.setV = cam.farClipPlane;
@@ -437,16 +542,17 @@ public class ViewDistance : MonoBehaviour
 
         if (doFog || fogEnd.has || envType != null)   // SimplePlanes 에서는 fog 를 꺼도 게임 기본 밀도로 고정해야 함
         {
-            float kk = !doFog || !modEnabled ? 1f : (fogPercent > 0f ? fogPercent / 100f : k);
-            float s = Want(fogStart, RenderSettings.fogStartDistance, kk, 0f);
-            float e = Want(fogEnd, RenderSettings.fogEndDistance, kk, 0f);
+            float mult = ViewDistanceMath.EffectiveFogDensityMultiplier(modEnabled, doFog, percent, fogPercent);
+            float distScale = ViewDistanceMath.EffectiveFogDistanceScale(modEnabled, doFog, percent, fogPercent);
+            float s = Want(fogStart, RenderSettings.fogStartDistance, distScale, 0f);
+            float e = Want(fogEnd, RenderSettings.fogEndDistance, distScale, 0f);
             Want(fogDensity, RenderSettings.fogDensity, 1f, 0f);
-            float d = fogDensity.baseV / kk;   // 지수 안개는 밀도에 반비례해서 보이는 거리가 늘어남
+            float d = fogDensity.baseV * mult;   // 지수 안개는 밀도에 반비례해서 보이는 거리가 늘어나고, 0 이면 안개 제거
             // SimplePlanes 는 안개 밀도를 "메인 카메라 far" 에서 직접 계산한다 (EnvironmentManager.UpdateFog):
             //   density = sqrt(ln(526.3158)) / (far * 0.95) * 날씨배율
             // 모드가 far 를 늘리면 게임도 안개를 줄여서 두 번 곱해질 수 있으므로, 게임 기본 far 로 공식을 다시 계산해 덮어쓴다.
             float spD = SpFogDensity();
-            if (spD > 0f) { fogDensity.baseV = spD; d = spD / kk; }
+            if (spD > 0f) { fogDensity.baseV = spD; d = spD * mult; }
             if (!Same(RenderSettings.fogStartDistance, s)) RenderSettings.fogStartDistance = s;
             if (!Same(RenderSettings.fogEndDistance, e)) RenderSettings.fogEndDistance = e;
             if (!Same(RenderSettings.fogDensity, d)) RenderSettings.fogDensity = d;
@@ -505,8 +611,7 @@ public class ViewDistance : MonoBehaviour
     {
         if (plType == null) return;
         if (!doProximity && prox.Count == 0) return;
-        float k = (doProximity && modEnabled) ? percent / 100f : 1f;
-        float maxSq = maxLoad > 0f ? maxLoad * maxLoad : float.MaxValue;
+        float factor = Factor;
         bool changed = false;
         UnityEngine.Object[] objs;
         try { objs = UnityEngine.Object.FindObjectsOfType(plType, true); }
@@ -522,12 +627,17 @@ public class ViewDistance : MonoBehaviour
                 if (!prox.TryGetValue(o, out r)) { r = new ProxRec(); prox[o] = r; }
                 Rebase(r.sync, cs); Rebase(r.async, ca); Rebase(r.unload, cu);
 
-                // 세 거리를 같은 비율로 늘려야 로드/언로드 순서가 유지된다. 상한은 가장 먼 값 기준으로 비율을 줄인다.
-                // 제외 목록(이스터에그 등)은 게임 기본 거리 그대로 둔다.
-                float f = IsExcluded(o.name) ? 1f : k * k;
-                float far = Mathf.Max(r.unload.baseV, Mathf.Max(r.async.baseV, r.sync.baseV));
-                if (f > 1f && far * f > maxSq) f = Mathf.Max(1f, maxSq / far);
-                float ws = r.sync.baseV * f, wa = r.async.baseV * f, wu = r.unload.baseV * f;
+                // 세 거리를 같은 비율로 맞춰 로드/언로드 순서를 유지한다.
+                // 지형 타일은 100% 아래로 줄이지 않고, 제외 목록(이스터에그 등)은 확장만 막는다.
+                bool isTerrain = plTerrainType != null && plTerrainType.IsInstanceOfType(o);
+                bool isExcluded = IsExcluded(o.name);
+                float ws, wa, wu;
+                ViewDistanceMath.ComputeProximitySquared(
+                    r.sync.baseV, r.async.baseV, r.unload.baseV,
+                    factor, modEnabled, doProximity,
+                    isTerrain, isExcluded,
+                    maxLoad, minUnloadFloor,
+                    out ws, out wa, out wu);
                 if (!Same(cs, ws)) { fSyncSq.SetValue(o, ws); changed = true; }
                 if (!Same(ca, wa)) { fAsyncSq.SetValue(o, wa); changed = true; }
                 if (!Same(cu, wu)) { fUnloadSq.SetValue(o, wu); changed = true; }
@@ -627,7 +737,7 @@ public class ViewDistance : MonoBehaviour
         float world = WorldBaseFar();
         if (world > 0f && doCamera && modEnabled)
         {
-            float far = Mathf.Min(world * Factor, Mathf.Max(maxFar, world));
+            float far = ViewDistanceMath.ComputeCameraFarClip(world, 0.1f, Factor, modEnabled, doCamera, maxFar, minFarFloor);
             want = Mathf.Max(want, far * 0.95f * 1.05f);
         }
         if (!Same(cur, want)) probe.farClipPlane = want;
@@ -665,29 +775,103 @@ public class ViewDistance : MonoBehaviour
 #endif
     }
 
+    void ApplyNow()
+    {
+        globalsFrame = -1;
+        nextProxPass = 0f;
+        nextTerrainPass = 0f;
+        ApplyGlobals();
+    }
+
     void SetPercent(float p, bool save)
     {
         p = Mathf.Clamp(p, MinPercent, MaxPercent);
         percent = p;
         percentText = FormatPct(p);
-        nextProxPass = 0f;   // 다음 프레임에 섬 거리도 바로 반영
+        ApplyNow();
         Show(Summary());
         if (save) SaveSoon();
     }
 
-    string Summary() { return modEnabled ? "view distance " + FormatPct(percent) + "%" : "view distance mod OFF (game default)"; }
+    void SetFogPercent(float fp, bool save)
+    {
+        if (fp < 0f) fogPercent = -1f;
+        else if (fp == 0f) fogPercent = 0f;
+        else fogPercent = Mathf.Clamp(fp, MinPercent, MaxPercent);
+        ApplyNow();
+        Show(FogSummary());
+        if (save) SaveSoon();
+    }
 
-    static string FormatPct(float p) { return p.ToString("0.#", IC); }
+    void ApplyVanillaPreset(bool save)
+    {
+        modEnabled = true;
+        percent = 100f;
+        fogPercent = -1f;
+        percentText = FormatPct(percent);
+        ApplyNow();
+        Show("Vanilla preset (100%, fog same)");
+        if (save) SaveSoon();
+    }
+
+    void ApplyOptimalPreset(bool save)
+    {
+        modEnabled = true;
+        percent = ViewDistanceMath.OptimalPercent;
+        fogPercent = ViewDistanceMath.OptimalFogPercent;
+        doCamera = true;
+        doLayerCull = true;
+        doFog = true;
+        doProximity = true;
+        doWater = true;
+        percentText = FormatPct(percent);
+        ApplyNow();
+        Show("Optimal preset (500%, fog same)");
+        if (save) SaveSoon();
+    }
+
+    bool IsVanillaPreset()
+    {
+        return modEnabled && Mathf.Approximately(percent, 100f) && fogPercent < 0f;
+    }
+
+    bool IsOptimalPreset()
+    {
+        return modEnabled && doCamera && doLayerCull && doFog && doProximity && doWater
+            && Mathf.Approximately(percent, ViewDistanceMath.OptimalPercent)
+            && fogPercent < 0f;
+    }
+
+    string Summary()
+    {
+        if (!modEnabled) return "view distance mod OFF (game default)";
+        string s = "view distance " + FormatPct(percent) + "%";
+        if (doFog && fogPercent == 0f) s += ", fog off";
+        else if (doFog && fogPercent > 0f) s += ", fog " + FormatPct(fogPercent) + "%";
+        return s;
+    }
+
+    string FogSummary()
+    {
+        if (!doFog) return "fog control off (game default)";
+        if (fogPercent < 0f) return "fog follows view distance (" + FormatPct(percent) + "%)";
+        if (fogPercent == 0f) return "fog off (clear)";
+        return "fog visibility " + FormatPct(fogPercent) + "%";
+    }
+
+    static string FormatPct(float p) { return ViewDistanceMath.FormatPct(p); }
 
     // ------------------------------------------------------------------ 입력
 
     void Update()
     {
+        SubscribeEvents();
         float now = Time.realtimeSinceStartup;
 
-        if (watcher != null && watcher.Changed())
+        if (saveAt < 0f && watcher != null && watcher.Changed())
         {
             LoadConfig();
+            ApplyNow();
             Show("cfg reloaded, " + Summary());
         }
         if (saveAt > 0f && now >= saveAt) { saveAt = -1f; SaveConfig(); }
@@ -709,25 +893,9 @@ public class ViewDistance : MonoBehaviour
 
         GameKeyboard.Update();
 
-        // 수정키가 눌려 있거나 글자 입력 중(모드 메뉴·게임 입력칸)이면 무시 (공용 규칙: Keys.Blocked)
-        if (Keys.Blocked()) return;
-        if (Keys.Pressed(keyMenu)) ToggleWindow();
+        // 창 포커스가 없거나 수정키가 눌려 있거나 글자 입력 중이면 무시 (공용 규칙: Keys.Blocked)
+        if (!Application.isFocused || Keys.Blocked()) return;
         if (Keys.Pressed(keyButton)) { showButton = !showButton; Show(showButton ? "screen button on" : "screen button off (" + Keys.Label(keyButton) + " to show)"); SaveSoon(); }
-        if (Keys.Pressed(keyUp)) StepUp();
-        if (Keys.Pressed(keyDown)) StepDown();
-        if (Keys.Pressed(keyReset)) SetPercent(100f, true);
-    }
-
-    void StepUp()
-    {
-        foreach (var s in steps) if (s > percent + 0.01f) { SetPercent(s, true); return; }
-        SetPercent(percent, true);
-    }
-
-    void StepDown()
-    {
-        for (int i = steps.Length - 1; i >= 0; i--) if (steps[i] < percent - 0.01f) { SetPercent(steps[i], true); return; }
-        SetPercent(percent, true);
     }
 
     void Cleanup()
@@ -750,14 +918,19 @@ public class ViewDistance : MonoBehaviour
 
     // ------------------------------------------------------------------ 화면 (공용 UI: ModUi.cs)
 
-    readonly ModWindow win = new ModWindow(0x56445354, "View Distance " + Version);
+    readonly ModWindow win = new ModWindow(0x56445354, "View Distance " + Version) { Width = 350f };
     readonly ScreenButton btn = new ScreenButton(0);          // 모드 버튼 줄 0번 칸
     readonly Toast toast = new Toast("ViewDistance", 0);      // 메시지 0번 줄
     readonly NguiBlocker blocker = new NguiBlocker("ViewDistance", 2);
     Rect drawnWin, drawnBtn;
     float drawnScale = 1f;
+    int menuFoldSig = -1;
+    bool shrinkMenu;
     static bool foldFog = true, foldParts = false, foldAdvanced = false;
     static readonly float[] Presets = { 50f, 100f, 200f, 300f, 500f, 1000f };
+    static readonly string[] QuickPresetLabels = { "Vanilla", "Optimal (500%, Fog same)" };
+    static readonly float[] FogQuickChoices = { -1f, 0f, 200f, 500f, 1000f };
+    static readonly string[] FogQuickLabels = { "Same", "Off", "200%", "500%", "1000%" };
     const string PercentField = "VdPercent";
 
     float UiScale() { return Ui.Scale(uiScale); }
@@ -770,6 +943,7 @@ public class ViewDistance : MonoBehaviour
 
     void OnGUI()
     {
+        GUI.depth = -10;
         float s = UiScale();
         drawnScale = s;
         drawnWin = drawnBtn = new Rect();
@@ -783,16 +957,27 @@ public class ViewDistance : MonoBehaviour
         if (useBtn)
         {
             // 글자는 값이 바뀔 때만 다시 만든다 (OnGUI 는 프레임마다 여러 번 불림)
-            if (btnLabel == null || btnLabelOn != modEnabled || btnLabelPct != percent)
+            if (btnLabel == null
+                || btnLabelOn != modEnabled
+                || btnLabelDoFog != doFog
+                || !Mathf.Approximately(btnLabelPct, percent)
+                || !Mathf.Approximately(btnLabelFogPct, fogPercent))
             {
                 btnLabelOn = modEnabled;
+                btnLabelDoFog = doFog;
                 btnLabelPct = percent;
-                btnLabel = modEnabled ? "VD " + FormatPct(percent) + "%" : "VD off";
+                btnLabelFogPct = fogPercent;
+                btnLabel = ViewDistanceMath.ButtonLabel(modEnabled, percent, fogPercent, doFog);
             }
             int r = btn.Draw(btnLabel, modEnabled, win.Open, w, h);
             if (r == ScreenButton.Clicked) ToggleWindow();
             else if (r == ScreenButton.Moved) SaveSoon();
             drawnBtn = btn.Rect;
+        }
+        if (shrinkMenu && Event.current.type == EventType.Layout)
+        {
+            shrinkMenu = false;
+            win.Rect.height = 10f;
         }
         // 버튼을 숨겼으면 (Home 키로 열 때) 왼쪽 위에 띄운다
         Vector2 fallback = new Vector2(40f, Mathf.Round(h * 0.1f));
@@ -800,12 +985,23 @@ public class ViewDistance : MonoBehaviour
         GUI.matrix = old;
     }
 
-    static float RoundPct(float p) { return p < 100f ? Mathf.Round(p) : Mathf.Round(p / 5f) * 5f; }
+    static float RoundPct(float p) { return ViewDistanceMath.RoundPct(p); }
 
     void DrawWindow(int id)
     {
+        int sig = (foldFog ? 1 : 0) | (foldParts ? 2 : 0) | (foldAdvanced ? 4 : 0);
+        if (menuFoldSig >= 0 && sig != menuFoldSig) shrinkMenu = true;
+        menuFoldSig = sig;
+
         bool ch = false;
         ch |= Ui.Toggle(ref modEnabled, "Mod enabled (off = game default)");
+
+        int quickPreset = IsVanillaPreset() ? 0 : (IsOptimalPreset() ? 1 : -1);
+        if (Ui.Choice("Preset", ref quickPreset, QuickPresetLabels))
+        {
+            if (quickPreset == 0) ApplyVanillaPreset(true);
+            else if (quickPreset == 1) ApplyOptimalPreset(true);
+        }
 
         // 가시거리 %: 10% ~ 10000% 로그 슬라이더
         float lp = Mathf.Log10(percent);
@@ -818,24 +1014,41 @@ public class ViewDistance : MonoBehaviour
         if (!Ui.IsFocused(PercentField)) percentText = FormatPct(percent);
         if (Ui.TextEntry(PercentField, "Exact %", ref percentText, 60f))
         {
-            float p;
-            if (float.TryParse(percentText.Trim().TrimEnd('%'), NumberStyles.Float, IC, out p)) SetPercent(p, true);
-            else Show("not a number: " + percentText);
+            try
+            {
+                float p = ViewDistanceMath.ParsePercent(percentText);
+                SetPercent(p, true);
+            }
+            catch (Exception)
+            {
+                Show("not a number: " + percentText);
+            }
         }
 
-        // 안개(대기)만 따로: 끝까지 왼쪽 = 가시거리와 같음
-        if (Ui.Fold(ref foldFog, "Fog  " + (fogPercent > 0f ? FormatPct(fogPercent) + " %" : "(same as distance)")))
+        // 안개(대기)만 따로: Same / Off / 200% / 500% / 1000% 또는 로그 슬라이더
+        string fogHeader = "Fog  " + (fogPercent < 0f
+            ? "(same as distance)"
+            : fogPercent == 0f ? "(off / clear)" : FormatPct(fogPercent) + " %");
+        if (Ui.Fold(ref foldFog, fogHeader))
         {
+            int quickIdx = -1;
+            for (int i = 0; i < FogQuickChoices.Length; i++)
+            {
+                if (Mathf.Approximately(fogPercent, FogQuickChoices[i])) { quickIdx = i; break; }
+            }
+            if (Ui.Choice("", ref quickIdx, FogQuickLabels))
+                SetFogPercent(FogQuickChoices[quickIdx], true);
+
             float lo = Mathf.Log10(MinPercent) - 0.2f;
             float fl = fogPercent > 0f ? Mathf.Log10(fogPercent) : lo;
-            float nfl = Ui.SliderRow("Visibility", fl, lo, Mathf.Log10(MaxPercent), fogPercent > 0f ? FormatPct(fogPercent) + " %" : "same");
+            string shown = fogPercent < 0f ? "same" : (fogPercent == 0f ? "off" : FormatPct(fogPercent) + " %");
+            float nfl = Ui.SliderRow("Visibility", fl, lo, Mathf.Log10(MaxPercent), shown);
             if (!Mathf.Approximately(nfl, fl))
             {
-                fogPercent = nfl < Mathf.Log10(MinPercent) ? -1f : RoundPct(Mathf.Pow(10f, nfl));
-                Show(fogPercent > 0f ? "fog visibility " + FormatPct(fogPercent) + "%" : "fog follows view distance");
-                SaveSoon();
+                float nextFp = nfl < Mathf.Log10(MinPercent) ? -1f : RoundPct(Mathf.Pow(10f, nfl));
+                SetFogPercent(nextFp, true);
             }
-            GUILayout.Label("Far left = follow the view distance");
+            GUILayout.Label("Far left = follow distance (Fog > Distance exposes horizon edge)");
         }
 
         if (Ui.Fold(ref foldParts, "What it changes"))
@@ -849,7 +1062,7 @@ public class ViewDistance : MonoBehaviour
             ch |= Ui.Toggle(ref doTerrain, "Terrain trees / details");
             ch |= Ui.Toggle(ref doShadow, "Shadow distance");
         }
-        if (ch) { nextProxPass = 0f; Show(Summary()); SaveSoon(); }
+        if (ch) { ApplyNow(); Show(Summary()); SaveSoon(); }
 
         if (Ui.Fold(ref foldAdvanced, "Advanced"))
         {
@@ -857,8 +1070,7 @@ public class ViewDistance : MonoBehaviour
             if (Ui.Toggle(ref showButton, "Screen button (drag to move)")) SaveSoon();
             if (Ui.Toggle(ref showHud, "Status messages")) SaveSoon();
             if (GUILayout.Button("Reset button position")) { btn.ResetPosition(); SaveSoon(); }
-            GUILayout.Label("Keys: " + Keys.Label(keyMenu) + " menu, " + Keys.Label(keyUp) + " / " + Keys.Label(keyDown) + " step, "
-                + Keys.Label(keyReset) + " 100%, " + Keys.Label(keyButton) + " hide/show mod buttons");
+            GUILayout.Label("Key: " + Keys.Label(keyButton) + " hide/show mod buttons");
             GUILayout.Label(InfoText());
             if (GUILayout.Button("Dump info")) DumpInfo();
         }
@@ -866,7 +1078,7 @@ public class ViewDistance : MonoBehaviour
         switch (Ui.Footer(true, true))
         {
             case Ui.FooterDefaults: ResetDefaults(); break;
-            case Ui.FooterReload: LoadConfig(); Show("cfg reloaded, " + Summary()); break;
+            case Ui.FooterReload: LoadConfig(); ApplyNow(); Show("cfg reloaded, " + Summary()); break;
             case Ui.FooterClose: win.Close(); SaveSoon(); break;
         }
         ModWindow.DragBar();
@@ -879,6 +1091,8 @@ public class ViewDistance : MonoBehaviour
         fogPercent = -1f;
         doCamera = doLayerCull = doFog = doLod = doTerrain = doProximity = doWater = true;
         doShadow = false;
+        minFarFloor = 5000f;
+        minUnloadFloor = 3000f;
         SetPercent(100f, true);
         Show("defaults, " + Summary());
     }
@@ -915,7 +1129,7 @@ public class ViewDistance : MonoBehaviour
             if (RenderSettings.fogMode == FogMode.Linear)
                 sb.Append(string.Format(IC, ", end {0:0} -> {1:0} m", fogEnd.baseV, RenderSettings.fogEndDistance));
             else
-                sb.Append(string.Format(IC, ", density {0:0.#####} -> {1:0.#####}", fogDensity.baseV, RenderSettings.fogDensity));
+                sb.Append(string.Format(IC, ", density {0:0.######} -> {1:0.######}", fogDensity.baseV, RenderSettings.fogDensity));
         }
         sb.AppendLine();
         sb.Append(string.Format(IC, "Cameras tracked: {0}, terrains: {1}", cams.Count, terrains.Count));
@@ -928,124 +1142,134 @@ public class ViewDistance : MonoBehaviour
 
     void SaveSoon() { saveAt = Time.realtimeSinceStartup + 0.5f; }
 
+    void LoadConfigLines(IEnumerable<string> lines, Action<string> onBadLine)
+    {
+        if (lines == null) return;
+        foreach (var raw in lines)
+        {
+            var line = raw;
+            int hash = line.IndexOf('#');
+            if (hash >= 0) line = line.Substring(0, hash);
+            int eq = line.IndexOf('=');
+            if (eq < 0) continue;
+            string k = line.Substring(0, eq).Trim().ToLowerInvariant();
+            string v = line.Substring(eq + 1).Trim();
+            try
+            {
+                switch (k)
+                {
+                    case "enabled": modEnabled = B(v); break;
+                    case "percent": percent = Mathf.Clamp(ViewDistanceMath.ParsePercent(v), MinPercent, MaxPercent); break;
+                    case "camera": doCamera = B(v); break;
+                    case "layercull": doLayerCull = B(v); break;
+                    case "fog": doFog = B(v); break;
+                    case "lod": doLod = B(v); break;
+                    case "terrain": doTerrain = B(v); break;
+                    case "shadow": doShadow = B(v); break;
+                    case "maxfar": maxFar = Mathf.Clamp(F(v), 10000f, 10000000f); break;
+                    case "mincamfar": minCamFar = Mathf.Clamp(F(v), 0f, 50000f); break;
+                    case "minfarfloor": minFarFloor = Mathf.Clamp(F(v), 1000f, 80000f); break;
+                    case "proximity": doProximity = B(v); break;
+                    case "maxload": maxLoad = Mathf.Clamp(F(v), 10000f, 5000000f); break;
+                    case "minunloadfloor": minUnloadFloor = Mathf.Clamp(F(v), 500f, 50000f); break;
+                    case "water": doWater = B(v); break;
+                    case "fogpercent": fogPercent = ViewDistanceMath.ParseFogPercent(v); break;
+                    case "hud": showHud = B(v); break;
+                    case "uiscale":
+                        float s = F(v);
+                        uiScale = s <= 0f ? 0f : Mathf.Clamp(s, 0.5f, 4f);
+                        break;
+                    case "button": showButton = B(v); break;
+                    case "key_button": keyButton = Keys.Parse(v); break;
+                    case "key_menu":
+                    case "key_window":
+                    case "key_up":
+                    case "key_down":
+                    case "key_reset":
+                    case "steps": break;   // 제거된 구버전 키는 오류 없이 무시
+                    case "buttonpos": btn.Pos = ParseButtonPos(v); break;
+                    case "proxexclude": proxExclude = SplitList(v); break;
+                }
+            }
+            catch (Exception)
+            {
+                if (onBadLine != null) onBadLine(raw);
+            }
+        }
+        percentText = FormatPct(percent);
+    }
+
     void LoadConfig()
     {
         try
         {
             if (!File.Exists(cfgPath)) return;
             if (watcher != null) watcher.Mark();
-            foreach (var raw in File.ReadAllLines(cfgPath))
-            {
-                var line = raw;
-                int hash = line.IndexOf('#');
-                if (hash >= 0) line = line.Substring(0, hash);
-                int eq = line.IndexOf('=');
-                if (eq < 0) continue;
-                string k = line.Substring(0, eq).Trim().ToLowerInvariant();
-                string v = line.Substring(eq + 1).Trim();
-                try
-                {
-                    switch (k)
-                    {
-                        case "enabled": modEnabled = B(v); break;
-                        case "percent": percent = Mathf.Clamp(F(v.TrimEnd('%')), MinPercent, MaxPercent); break;
-                        case "camera": doCamera = B(v); break;
-                        case "layercull": doLayerCull = B(v); break;
-                        case "fog": doFog = B(v); break;
-                        case "lod": doLod = B(v); break;
-                        case "terrain": doTerrain = B(v); break;
-                        case "shadow": doShadow = B(v); break;
-                        case "maxfar": maxFar = F(v); break;
-                        case "mincamfar": minCamFar = F(v); break;
-                        case "proximity": doProximity = B(v); break;
-                        case "maxload": maxLoad = F(v); break;
-                        case "water": doWater = B(v); break;
-                        case "fogpercent": fogPercent = F(v.TrimEnd('%')); if (fogPercent > 0f) fogPercent = Mathf.Clamp(fogPercent, MinPercent, MaxPercent); break;
-                        case "steps": steps = Steps(v); break;
-                        case "hud": showHud = B(v); break;
-                        case "uiscale": uiScale = F(v); break;
-                        case "button": showButton = B(v); break;
-                        case "key_menu":
-                        case "key_window": keyMenu = Keys.Parse(v); break;   // key_window = 1.6 이전 이름
-                        case "key_up": keyUp = Keys.Parse(v); break;
-                        case "key_down": keyDown = Keys.Parse(v); break;
-                        case "key_reset": keyReset = Keys.Parse(v); break;
-                        case "key_button": keyButton = Keys.Parse(v); break;
-                        case "buttonpos": btn.Pos = Cfg.ButtonPos(v); break;
-                        case "proxexclude": proxExclude = SplitList(v); break;
-                    }
-                }
-                catch (Exception) { Show("bad cfg line: " + raw); }
-            }
-            percentText = FormatPct(percent);
+            LoadConfigLines(File.ReadAllLines(cfgPath), raw => Show("bad cfg line: " + raw));
         }
         catch (Exception e) { Show("cfg read failed " + e.Message); }
+    }
+
+    string FormatConfig()
+    {
+        var sb = new StringBuilder();
+        // 공개 배포용이라 cfg 안내문은 영어로 쓴다. 공통 키(모든 모드 같은 이름)를 맨 위에 둔다.
+        sb.AppendLine(Cfg.Header("ViewDistance", Version, "Edit and save; the game picks changes up within 1 second."));
+        sb.AppendLine("# Click the VD button to open settings, or press " + Cfg.KeyName(keyButton) + " to show/hide the on-screen mod buttons.");
+        sb.AppendLine("# ---- common settings (same names in ViewDistance, FlightHUD and RefModel) ----");
+        Cfg.Line(sb, "enabled", Bs(modEnabled), "false = game default");
+        Cfg.Line(sb, "uiscale", uiScale.ToString("0.##", IC), "menu size, 0 = auto (by screen height, 2 on 4K), or 0.5 - 4");
+        Cfg.Line(sb, "button", Bs(showButton), "on-screen VD button that opens the settings (drag it to move)");
+        Cfg.Line(sb, "buttonpos", Cfg.V2s(btn.Pos), "button position as a fraction of the screen from the top-left, -1, -1 = default slot");
+        Cfg.Line(sb, "key_button", Cfg.KeyName(keyButton), "show/hide the on-screen button (Unity KeyCode name or None; ignored while modifiers are held or typing)");
+        sb.AppendLine("# ---- ViewDistance ----");
+        sb.AppendLine("percent = " + FormatPct(percent) + "   # view distance %, 100 = game default (" + FormatPct(MinPercent) + " - " + FormatPct(MaxPercent) + ")");
+        sb.AppendLine("camera = " + Bs(doCamera) + "   # camera far clip (game default 40 km) and sky dome");
+        sb.AppendLine("layercull = " + Bs(doLayerCull) + "   # per-layer cull distances");
+        sb.AppendLine("fog = " + Bs(doFog) + "   # thin the fog by the same ratio");
+        sb.AppendLine("lod = " + Bs(doLod) + "   # LOD bias (heavier when raised)");
+        sb.AppendLine("terrain = " + Bs(doTerrain) + "   # terrain tree / detail / basemap distances");
+        sb.AppendLine("shadow = " + Bs(doShadow) + "   # shadow distance (shadows may get blurrier)");
+        sb.AppendLine("maxfar = " + maxFar.ToString("0.###", IC) + "   # upper limit for camera far clip (m)");
+        sb.AppendLine("mincamfar = " + minCamFar.ToString("0.###", IC) + "   # cameras with a shorter default far (aircraft-only cameras) are left alone (m)");
+        sb.AppendLine("minfarfloor = " + minFarFloor.ToString("0.###", IC) + "   # minimum camera far clip when shrinking below 100% (m)");
+        sb.AppendLine("proximity = " + Bs(doProximity) + "   # island / terrain load distance (terrain tiles are never shrunk below 100%). Uses more memory when raised");
+        sb.AppendLine("maxload = " + maxLoad.ToString("0.###", IC) + "   # upper limit for load distance (m)");
+        sb.AppendLine("minunloadfloor = " + minUnloadFloor.ToString("0.###", IC) + "   # minimum proximity unload distance when shrinking below 100% (m)");
+        sb.AppendLine("water = " + Bs(doWater) + "   # widen the sea surface to match");
+        sb.AppendLine("fogpercent = " + ViewDistanceMath.FormatFogPercentCfg(fogPercent) + "   # separate fog %: -1 = same as percent, 0 = off (clear), or 10 - 10000");
+        sb.AppendLine("hud = " + Bs(showHud) + "   # short on-screen message when something changes");
+        sb.AppendLine("proxexclude = " + string.Join(", ", proxExclude) + "   # objects whose load distance is never raised (name contains any of these). Keeps easter eggs from triggering at spawn");
+        return sb.ToString();
     }
 
     void SaveConfig()
     {
         try
         {
-            var sb = new StringBuilder();
-            // 공개 배포용이라 cfg 안내문은 영어로 쓴다. 공통 키(모든 모드 같은 이름)를 맨 위에 둔다.
-            sb.AppendLine(Cfg.Header("ViewDistance", Version, "Edit and save; the game picks changes up within 1 second."));
-            sb.AppendLine("# In flight: the VD button or " + Cfg.KeyName(keyMenu) + " opens the settings, " + Cfg.KeyName(keyUp) + " / " + Cfg.KeyName(keyDown) + " step up/down, " + Cfg.KeyName(keyReset) + " back to 100%, " + Cfg.KeyName(keyButton) + " shows/hides the on-screen mod buttons");
-            sb.AppendLine("# ---- common settings (same names in ViewDistance, FlightHUD and RefModel) ----");
-            Cfg.Line(sb, "enabled", Bs(modEnabled), "false = game default");
-            Cfg.Line(sb, "uiscale", uiScale.ToString("0.##", IC), "menu size, 0 = auto (by screen height, 2 on 4K), or 0.5 - 4");
-            Cfg.Line(sb, "button", Bs(showButton), "on-screen VD button that opens the settings (drag it to move)");
-            Cfg.Line(sb, "buttonpos", Cfg.V2s(btn.Pos), "button position as a fraction of the screen from the top-left, -1, -1 = default slot");
-            Cfg.Line(sb, "key_menu", Cfg.KeyName(keyMenu), "hotkeys: Unity KeyCode names or None. They only work when no Ctrl/Shift/Alt is held and nothing is being typed");
-            Cfg.Line(sb, "key_button", Cfg.KeyName(keyButton), "show/hide the on-screen button (the same key in all of these mods)");
-            sb.AppendLine("# ---- ViewDistance ----");
-            sb.AppendLine("percent = " + FormatPct(percent) + "   # view distance %, 100 = game default (" + FormatPct(MinPercent) + " - " + FormatPct(MaxPercent) + ")");
-            sb.AppendLine("camera = " + Bs(doCamera) + "   # camera far clip (game default 40 km) and sky dome");
-            sb.AppendLine("layercull = " + Bs(doLayerCull) + "   # per-layer cull distances");
-            sb.AppendLine("fog = " + Bs(doFog) + "   # thin the fog by the same ratio");
-            sb.AppendLine("lod = " + Bs(doLod) + "   # LOD bias (heavier when raised)");
-            sb.AppendLine("terrain = " + Bs(doTerrain) + "   # terrain tree / detail / basemap distances");
-            sb.AppendLine("shadow = " + Bs(doShadow) + "   # shadow distance (shadows may get blurrier)");
-            sb.AppendLine("maxfar = " + maxFar.ToString("0.###", IC) + "   # upper limit for camera far clip (m)");
-            sb.AppendLine("mincamfar = " + minCamFar.ToString("0.###", IC) + "   # cameras with a shorter default far (aircraft-only cameras) are left alone (m)");
-            sb.AppendLine("proximity = " + Bs(doProximity) + "   # island / terrain load distance (game unloads islands beyond 45 km). Uses more memory when raised");
-            sb.AppendLine("maxload = " + maxLoad.ToString("0.###", IC) + "   # upper limit for load distance (m)");
-            sb.AppendLine("water = " + Bs(doWater) + "   # widen the sea surface to match");
-            sb.AppendLine("fogpercent = " + FormatPct(fogPercent) + "   # separate fog %, -1 = same as percent. e.g. percent 1000 + fogpercent 300: far islands load but fade into haze");
-            var st = new StringBuilder();
-            for (int i = 0; i < steps.Length; i++) { if (i > 0) st.Append(", "); st.Append(FormatPct(steps[i])); }
-            sb.AppendLine("steps = " + st + "   # steps for the up/down keys");
-            sb.AppendLine("key_up = " + Cfg.KeyName(keyUp));
-            sb.AppendLine("key_down = " + Cfg.KeyName(keyDown));
-            sb.AppendLine("key_reset = " + Cfg.KeyName(keyReset));
-            sb.AppendLine("hud = " + Bs(showHud) + "   # short on-screen message when something changes");
-            sb.AppendLine("proxexclude = " + string.Join(", ", proxExclude) + "   # objects whose load distance is never raised (name contains any of these). Keeps easter eggs from triggering at spawn");
-            File.WriteAllText(cfgPath, sb.ToString(), new UTF8Encoding(false));
+            File.WriteAllText(cfgPath, FormatConfig(), new UTF8Encoding(false));
             if (watcher != null) watcher.Mark();
         }
         catch (Exception e) { Show("cfg save failed " + e.Message); }
     }
 
-    static float F(string s) { return float.Parse(s.Trim(), NumberStyles.Float, IC); }
+    static float F(string s) { return ViewDistanceMath.ParseFinite(s); }
     static bool B(string s) { s = s.Trim().ToLowerInvariant(); return s == "true" || s == "1" || s == "yes" || s == "on"; }
     static string Bs(bool b) { return b ? "true" : "false"; }
+
+    static Vector2 ParseButtonPos(string value)
+    {
+        var parts = (value ?? "").Split(',');
+        if (parts.Length < 2) throw new FormatException("buttonpos expects x, y");
+        float x = ViewDistanceMath.ParseFinite(parts[0]);
+        float y = ViewDistanceMath.ParseFinite(parts[1]);
+        return x < 0f || y < 0f ? new Vector2(-1f, -1f) : new Vector2(Mathf.Clamp01(x), Mathf.Clamp01(y));
+    }
 
     static string[] SplitList(string s)
     {
         var list = new List<string>();
         foreach (var p in s.Split(',')) { var t = p.Trim(); if (t.Length > 0) list.Add(t); }
-        return list.ToArray();
-    }
-
-    static float[] Steps(string s)
-    {
-        var list = new List<float>();
-        foreach (var p in s.Split(','))
-        {
-            if (p.Trim().Length == 0) continue;
-            list.Add(Mathf.Clamp(F(p.Trim().TrimEnd('%')), MinPercent, MaxPercent));
-        }
-        list.Sort();
-        if (list.Count == 0) throw new FormatException("empty steps");
         return list.ToArray();
     }
 
