@@ -1,0 +1,37 @@
+[h1]RefModel[/h1]
+Show a 3D model as a wireframe inside the SimplePlanes designer and build your aircraft around it, instead of lining parts up against flat blueprints.
+
+The wireframe is drawn as lines only: it is not a part, has no mass or collision, and parts never snap to it. Part count stays the same.
+
+[h2]Features[/h2]
+[list]
+[*][b]Formats[/b] - .obj, .gltf (+ .bin) and .glb. Models are found up to 3 folders deep, so a glTF can keep its own folder (scene.gltf, scene.bin, textures).
+[*][b]Anchor[/b] - place the model at the world origin, or attach it to your cockpit / flight computer so it follows when you move the cockpit.
+[*][b]Position, rotation, scale[/b] - offset in 0.01 / 0.1 / 1 m steps, pitch / yaw / roll in 1 / 5 / 15 / 90 degree steps, scale buttons.
+[*][b]Line controls[/b] - edge angle (draw only edges where the surface bends more than this), fuselage frames, wing ribs and a centerline profile. Smooth high-poly models have few sharp edges, so frames and ribs are what show their shape.
+[*][b]Look[/b] - color (swatches, RGB sliders, or type "r, g, b" / #RRGGBB), opacity, x-ray (draw through parts).
+[*][b]Per-model settings[/b] - position, rotation, scale and line settings are remembered for each model and kept after restarting the game.
+[/list]
+
+[h2]How to use[/h2]
+[list]
+[*]Put your model files in [i]AppData\LocalLow\Jundroo\SimplePlanes\RefModels\[/i] (the folder is created the first time you open the designer with the mod on).
+[*]In the designer, press the [b]wireframe cube button[/b] at the bottom right to open the menu, then pick a model from the list.
+[*]Clicks, drags and scrolling over the menu do not reach the designer. There are no keyboard shortcuts, so nothing clashes with designer shortcuts.
+[*]Settings are saved to [i]RefModels\refmodel.cfg[/i] and can also be edited there (applied within 1 second). Menu size is under Advanced.
+[/list]
+
+[h2]Getting models[/h2]
+[list]
+[*]Free models: Sketchfab and similar sites offer glTF / GLB downloads. Please respect each model's license.
+[*]Compressed glTF (Draco, meshopt, quantized) is not supported. Re-export without mesh compression.
+[*]Other formats (FBX, USDZ, .blend, ...): export to OBJ or glTF from Blender.
+[*]Models are shown at their real size in meters. Many downloaded aircraft sit nose-up on their landing gear; use Pitch to level them.
+[/list]
+
+[h2]Notes[/h2]
+[list]
+[*]Large models (200k+ triangles) load in well under a second; lines are built in the background so the designer does not stall.
+[*]Designer only. PC only.
+[*]Preview: Supermarine Spitfire LF Mk IXc model by mgg8 on Sketchfab (CC0).
+[/list]

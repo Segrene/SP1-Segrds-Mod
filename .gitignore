@@ -1,0 +1,28 @@
+# Official SimplePlanes ModTools (proprietary; import locally from your SimplePlanes installation)
+Assets/Jundroo/
+Assets/Jundroo.meta
+
+# ModTools build staging & outputs
+Assets/_ModAssets_/
+Assets/_ModAssets_.meta
+ModAssetBundles/
+[Bb]uild/
+*.spmod
+*.spmod-info
+*.spmod.PreviewImage
+*.spmod.SteamWorkshop
+
+# Unity generated files
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Oo]bj/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+*.pidb
+*.suo
+*.user
+.vs/
+.vsconfig
+*.log

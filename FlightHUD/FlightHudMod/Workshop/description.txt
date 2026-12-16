@@ -1,0 +1,44 @@
+[h1]Fly with the HUD, even in third person[/h1]
+Press [b]F9[/b] to hide the default SimplePlanes interface and keep the view shown above. Bank over a runway or swing the camera around your aircraft. The horizon and pitch ladder stay level with the world, and the minimap follows your aircraft as you look around.
+
+[b]v1.17.1[/b] fixes missile warnings that could linger on the HUD and minimap after tracking stopped.
+
+FlightHUD works on its own in [b]SimplePlanes 1[/b]. If you like a chase camera, try it with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838]AceCamera[/url].
+
+[h2]Start here[/h2]
+[list]
+[*]Click [b]HUD[/b] on the left edge to open settings. Drag the button to move it.
+[*]Set up [b]Third person[/b] and [b]First person[/b] separately. Try the full display outside and just the minimap in the cockpit.
+[*]Press [b]Numpad *[/b] to toggle FlightHUD or [b]Insert[/b] to toggle the menu button.
+[*]Want a clean screenshot? Turn on [i]Hide in screenshot mode / game menu[/i] for that view, then press F9.
+[/list]
+
+[h2]Read the display[/h2]
+[list]
+[*][b]Center[/b] — The cross shows where the nose points. The circle with wings shows where you're going. Watch them separate as you slow down for landing.
+[*][b]Left[/b] — True airspeed, ground speed, acceleration and G. Above the speed box, check fuel and throttle at a glance. Boxed AG numbers show which activation groups are on.
+[*][b]Right[/b] — Altitude, angle of attack, slip and vertical speed. Radar altitude appears near the ground.
+[*][b]Warnings[/b] — Adjust STALL and PULL UP thresholds and colors for each view.
+[/list]
+
+[h2]Terrain minimap[/h2]
+Click [b]AUTO[/b] below the map to follow the selected target's distance. With no selection, the map returns to 10 km. For a fixed range, pick [b]2, 5, 10, 20, 40 or 80 km[/b]. Range runs from the center to the edge.
+
+The white arrow is your aircraft. Cyan markers show runways. An amber ring or edge arrow marks your selection. Open [b]Minimap[/b] to switch between heading up and north up, resize the map or hide markers.
+
+The map uses terrain loaded by the game. Give it a moment to fill in after a move or zoom. Buildings and mesh-only scenery are omitted.
+
+[h2]Combat display[/h2]
+[list]
+[*]The weapon list changes with the targeting mode. A box marks the selected count. GUN shows READY, RELOAD or OFF. FLR and CHAFF show separate totals.
+[*]Red arrows mark incoming missiles. Double arrows mean they're behind the camera. Nearby arrows share a label such as [b]MSL x2[/b]. Red diamonds mark missiles in map range when [i]Game markers[/i] is on.
+[*]With F9 active, you can still see the game's target boxes, names, distances, off-screen arrows, gun lead and [b]WARNING[/b] or [b]LOCKED[/b] messages.
+[*]Open [b]Elements[/b] to turn individual features off or hide the lock-on circle at or above a chosen angle.
+[/list]
+
+[h2]Make it yours[/h2]
+Choose game, metric or aviation units. Adjust colors, scale, column positions and ladder spacing. You can draw lines behind the aircraft, keep them clear of the navball and fade them near the screen edges.
+
+Settings carry over from earlier versions. To change hotkeys on Windows, edit [i]%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\FlightHUD\flighthud.cfg[/i].
+
+If something looks off, please share a screenshot, your camera view, screen resolution and whether F9 was active.

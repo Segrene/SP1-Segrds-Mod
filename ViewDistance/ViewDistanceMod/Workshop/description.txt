@@ -1,0 +1,32 @@
+[h1]View Distance[/h1]
+Set how far you can see in SimplePlanes as a percentage. 100% is the game default; 200% doubles it, 1000% shows islands hundreds of kilometres away.
+
+[h2]What it changes[/h2]
+[list]
+[*][b]Island / terrain load distance[/b] - the game normally unloads islands 45 km away. This is scaled with the same %.
+[*][b]Camera draw distance[/b] (default 40 km) and the [b]sky dome[/b], so the sea and sky stay correct far out.
+[*][b]Fog[/b] - recomputed from the game's own formula, weather fog still works. Can be set separately (e.g. load 1000%, fog 300% for a hazy horizon).
+[*]Sea surface size, LOD bias, terrain detail distances. Aircraft-only cameras are left alone.
+[/list]
+
+[h2]How to use[/h2]
+[list]
+[*][b]On-screen "VD" button[/b] (left edge) - opens the settings window. Drag it to move it. It is shown in the main menu, the designer and in flight.
+[*][b]Home[/b] - settings window (slider 10% - 10000%, presets, exact value, fog, per-feature toggles; UI size under Advanced)
+[*][b]Page Up[/b] / [b]Page Down[/b] - step up / down (50, 75, 100, 150, 200, 300, 500, 1000)
+[*][b]End[/b] - back to 100%
+[*][b]Insert[/b] - show / hide the on-screen button (also hides the FlightHUD button if you use it)
+[/list]
+Hotkeys use keys the game does not use and only react when no Ctrl/Shift/Alt is held and you are not typing, so they never touch throttle or weapons. You can change them in the cfg (key_menu, key_up, ...).
+The button and window hide in screenshot mode (F9) and while a game dialog is open, and clicks on them do not reach the game UI underneath.
+Settings are saved to [i]AppData\LocalLow\Jundroo\SimplePlanes\ViewDistance\viewdistance.cfg[/i] and can also be edited there (applied within 1 second).
+
+[h2]Notes[/h2]
+[list]
+[*]High values load every island at once: more memory and a short hitch when you raise it. 300-500% is a good start.
+[*]Very high values can cause flickering on far terrain (depth precision). Lower [i]maxfar[/i] in the cfg if you see it.
+[*]Uses the game's internal code through reflection. If a game update renames something, only that feature turns off; "Dump info" in the window shows what was found.
+[*]Easter egg objects keep their default load distance so they do not trigger the moment you spawn (cfg [i]proxexclude[/i]).
+[*]May conflict with other mods that control distance fog (weather fog is fine). If fog looks wrong, turn off "Fog" in this mod's window or use only one of them.
+[*]PC only.
+[/list]

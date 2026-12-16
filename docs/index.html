@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SP1-Segrds-Mod — SimplePlanes 1 Mods</title>
+  <style>
+    :root {
+      --bg: #0c1117;
+      --panel: #131b24;
+      --border: #233244;
+      --text: #e6edf5;
+      --muted: #93a6bc;
+      --accent: #4fe39a;
+      --accent-soft: rgba(79, 227, 154, 0.12);
+      --cyan: #5fd7ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 28px;
+    }
+    .eyebrow {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 6px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      letter-spacing: -0.02em;
+    }
+    .lead {
+      margin: 0 0 16px;
+      color: var(--muted);
+      max-width: 700px;
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn.primary {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    h2 {
+      font-size: 18px;
+      margin: 34px 0 14px;
+      color: var(--text);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      background: #080c10;
+      display: block;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .card-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 17px;
+    }
+    .tag {
+      font-size: 12px;
+      color: var(--cyan);
+      background: rgba(95, 215, 255, 0.1);
+      border: 1px solid rgba(95, 215, 255, 0.25);
+      border-radius: 999px;
+      padding: 1px 8px;
+      white-space: nowrap;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .card-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      font-size: 13px;
+    }
+    .card-foot a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-right: 12px;
+    }
+    .card-foot a:hover { text-decoration: underline; }
+    .box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+    li { margin-bottom: 6px; }
+    strong { color: var(--text); }
+    pre {
+      margin: 12px 0 0;
+      padding: 12px 14px;
+      background: #080c10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 13px;
+      color: #cfe6ff;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.92em;
+    }
+    .note {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-left: 3px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    footer {
+      margin-top: 40px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    footer a { color: var(--cyan); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">SimplePlanes 1 · PC Mods</p>
+      <h1>SP1-Segrds-Mod</h1>
+      <p class="lead">Four standalone mods for the PC edition of SimplePlanes 1. Download ready-to-use <code>.spmod</code> files from Steam Workshop or GitHub Releases, or build them from source.</p>
+      <div class="links">
+        <a class="btn primary" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest">Download .spmod</a>
+        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod">GitHub Repository</a>
+        <a class="btn" href="https://github.com/Segrene/SP2-Segrds-Mod">SimplePlanes 2 Mods</a>
+      </div>
+    </header>
+
+    <h2>Mods</h2>
+    <div class="grid">
+      <article class="card">
+        <img src="images/acecamera.jpg" alt="AceCamera preview">
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">AceCamera</h3>
+            <span class="tag">v1.0 · Flight</span>
+          </div>
+          <p>Fighter-style third-person camera with customizable Rigid / Dynamic / Velocity profiles, auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock.</p>
+          <div class="card-foot">
+            <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838">Workshop</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/AceCamera">Source</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <img src="images/flighthud.jpg" alt="FlightHUD preview">
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">FlightHUD</h3>
+            <span class="tag">v1.17.1 · Flight</span>
+          </div>
+          <p>External and cockpit flight HUD with horizon, pitch ladder, FPM, speed/alt/fuel/throttle/AG readouts, warnings, weapon list, lock-on circle, terrain minimap, and F9 marker retention.</p>
+          <div class="card-foot">
+            <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894">Workshop</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/FlightHUD">Source</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <img src="images/refmodel.png" alt="RefModel preview">
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">RefModel</h3>
+            <span class="tag">v3.5 · Designer</span>
+          </div>
+          <p>3D wireframe reference overlay for the aircraft designer supporting <code>.obj</code>, <code>.gltf</code>, and <code>.glb</code> models with edge-angle, frame, rib, and profile controls.</p>
+          <div class="card-foot">
+            <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951">Workshop</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/RefModel">Source</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <img src="images/viewdistance.png" alt="ViewDistance preview">
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">ViewDistance</h3>
+            <span class="tag">v1.9 · Global</span>
+          </div>
+          <p>Scales island/terrain load distance, camera far clip, sky dome, fog (with an independent fog slider), sea surface, LOD bias, and terrain detail distances by percentage.</p>
+          <div class="card-foot">
+            <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603">Workshop</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/ViewDistance">Source</a>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <h2>Build Prerequisites</h2>
+    <div class="box">
+      <p style="margin:0;color:var(--muted);">Proprietary Jundroo ModTools binaries (<code>Assets/Jundroo/</code>) are excluded from the repository. To build identical <code>.spmod</code> files locally, you need:</p>
+      <ul>
+        <li><strong>SimplePlanes 1 (PC / Steam)</strong> — import the official <code>SimplePlanes ModTools</code> <code>.unitypackage</code> from your game's <code>ModTools</code> folder into each Unity project.</li>
+        <li><strong>Unity 2022.3.9f1</strong> — exact version required by SimplePlanes ModTools.</li>
+        <li><strong>Mac Build Support (Mono)</strong> — optional for Windows-only builds (<code>BuildMod</code>); required for Steam Workshop builds (<code>BuildWorkshopMod</code>, Windows + macOS).</li>
+      </ul>
+<pre><code># Clone to a short path on Windows, import ModTools, then build:
+unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraBatch.BuildMod
+unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.SetupAndBuild
+unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildMod
+unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -executeMethod ViewDistanceBatch.BuildMod</code></pre>
+      <p class="note"><strong>Manual install:</strong> copy any <code>.spmod</code> into <code>%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\</code> and enable it in the in-game Mods menu.</p>
+    </div>
+
+    <footer>
+      <p style="margin:0 0 6px;"><strong>AI disclosure:</strong> These mods contain AI-generated code, and AI helped write the documentation.</p>
+      <p style="margin:0;">Released under the <a href="https://github.com/Segrene/SP1-Segrds-Mod/blob/main/LICENSE">MIT License</a>. Game files and Jundroo ModTools binaries are not included. RefModel preview features the Supermarine Spitfire LF Mk IXc model by mgg8 (CC0 1.0).</p>
+    </footer>
+  </div>
+</body>
+</html>

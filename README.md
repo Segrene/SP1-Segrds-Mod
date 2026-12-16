@@ -1,0 +1,72 @@
+# SP1-Segrds-Mod
+
+Four standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is an independent Unity project and can be built and installed on its own.
+
+[**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**Latest release (`.spmod`)**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest)
+
+> **AI disclosure** — These mods contain AI-generated code, and AI helped write the documentation. Bugs and inaccuracies may remain.
+
+## Mods
+
+| Mod | Version | Scope | Links | Summary |
+| --- | --- | --- | --- | --- |
+| **AceCamera** | 1.0 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Fighter-style third-person chase camera (`Ace Camera`) with customizable profiles (Rigid / Dynamic / Velocity), auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock. |
+| **FlightHUD** | 1.17.1 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Third-person and first-person flight HUD with horizon, pitch ladder, flight path marker, speed/altitude/heading/fuel/throttle/AG readouts, stall & pull-up warnings, weapon list, lock-on circle, terrain minimap, and F9 stock marker retention. |
+| **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
+| **ViewDistance** | 1.9 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | Percentage-based view distance scaler for island/terrain load distance, camera far clip, sky dome, fog (independent slider), sea surface, LOD bias, and terrain details. |
+
+## Install
+
+Subscribe on **Steam Workshop**, or download the `.spmod` files from [**Releases**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest) (Windows + macOS bundles, with `SHA256SUMS.txt`) and place them in:
+
+```text
+%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\
+```
+
+Then enable them from the in-game **Mods** menu and restart SimplePlanes.
+
+## Prerequisites (Build from Source)
+
+Proprietary SimplePlanes ModTools assemblies (`Assets/Jundroo/`) are **not** included in this repository. Before building, prepare the following:
+
+1. **SimplePlanes 1 (PC / Steam)** — to obtain the official `SimplePlanes ModTools` `.unitypackage` from the game's `ModTools` folder.
+2. **Unity 2022.3.9f1** — exact editor version required by SimplePlanes ModTools (newer major versions such as Unity 6 produce incompatible AssetBundles).
+3. **Mac Build Support (Mono)** *(optional)* — install this Unity Hub module only if you want to run `BuildWorkshopMod` (Steam Workshop packages bundle both Windows x64 and macOS). Windows-only builds (`BuildMod`) do not require it.
+
+## Build Steps
+
+1. Clone this repository to a short path on Windows (for example, `C:\SP1-Segrds-Mod`) to avoid Windows 260-character path limits inside Unity's `Library/PackageCache`.
+2. Open the target mod project in **Unity 2022.3.9f1** (for example, `AceCamera/AceCameraMod`).
+3. Import the official ModTools package via **Assets → Import Package → Custom Package...** so `Assets/Jundroo/ModTools/` is populated locally (this folder is gitignored).
+4. Build the `.spmod` using Unity batch mode (or the SimplePlanes Mod Builder window inside the Unity Editor):
+
+```powershell
+# Windows-only build -> <ModProject>\Build\<ModName>.spmod
+unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraBatch.BuildMod
+unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.SetupAndBuild
+unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildMod
+unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -executeMethod ViewDistanceBatch.BuildMod
+```
+
+To build Steam Workshop packages (Windows + macOS, identical to the Workshop release; close SimplePlanes first, output goes to `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\`):
+
+```powershell
+unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraBatch.BuildWorkshopMod
+unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.BuildWorkshopMod
+unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildWorkshopMod
+unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -executeMethod ViewDistanceBatch.BuildWorkshopMod
+```
+
+*(If you run Unity directly without the `unity` CLI wrapper, invoke `Unity.exe -batchmode -quit -projectPath "<project>" -executeMethod <Method>`.)*
+
+### Editor Unit Tests
+
+```powershell
+unity run "AceCamera\AceCameraMod" --editor-version 2022.3.9f1 -- -executeMethod AceCameraTests.RunAll
+unity run "FlightHUD\FlightHudMod" --editor-version 2022.3.9f1 -- -executeMethod FlightHudTests.RunAll
+unity run "RefModel\RefModelMod"   --editor-version 2022.3.9f1 -- -executeMethod RefModelGeometryTest.Run
+```
+
+## License
+
+Source code in this repository is released under the [MIT License](LICENSE). SimplePlanes game files and Jundroo ModTools binaries are not included. The RefModel preview image features the Supermarine Spitfire LF Mk IXc model by `mgg8` on Sketchfab (CC0 1.0).
