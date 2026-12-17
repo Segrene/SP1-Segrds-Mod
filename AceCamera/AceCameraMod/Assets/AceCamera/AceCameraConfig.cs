@@ -61,6 +61,7 @@ public class AceCameraProfile
     public bool TargetHoldToggle = false;  // false = hold key, true = press to toggle
     public float TargetHoldSpeed = 10.0f;  // 1/s blend speed
     public float TargetHoldElevation = 10.0f; // deg lift above aircraft-target line
+    public float TargetAfterDeath = 3f; // seconds to keep watching a destroyed target
 
     public AceCameraProfile Copy()
     {
@@ -113,6 +114,7 @@ public class AceCameraProfile
         TargetHoldToggle = source.TargetHoldToggle;
         TargetHoldSpeed = source.TargetHoldSpeed;
         TargetHoldElevation = source.TargetHoldElevation;
+        TargetAfterDeath = source.TargetAfterDeath;
     }
 
     public static AceCameraProfile CreatePreset(AceCameraPreset preset)
@@ -264,6 +266,7 @@ public class AceCameraProfile
         FovSmooth = Mathf.Clamp(FovSmooth, 1f, 15f);
         TargetHoldSpeed = Mathf.Clamp(TargetHoldSpeed, 2f, 20f);
         TargetHoldElevation = Mathf.Clamp(TargetHoldElevation, 0f, 25f);
+        TargetAfterDeath = Mathf.Clamp(TargetAfterDeath, 0f, 10f);
     }
 }
 
@@ -608,6 +611,7 @@ public static class AceCameraConfigIO
             case "targetholdtoggle": p.TargetHoldToggle = Cfg.B(v); break;
             case "targetholdspeed": p.TargetHoldSpeed = ParseFinite(v); break;
             case "targetholdelev": p.TargetHoldElevation = ParseFinite(v); break;
+            case "targetafterdeath": p.TargetAfterDeath = ParseFinite(v); break;
         }
     }
 
@@ -675,5 +679,6 @@ public static class AceCameraConfigIO
         Cfg.Line(sb, "targetholdtoggle", Cfg.Bs(p.TargetHoldToggle), "false = hold to track, true = toggle on press / long hold");
         Cfg.Line(sb, "targetholdspeed", Cfg.Fs(p.TargetHoldSpeed), "target hold transition rate (1/s)");
         Cfg.Line(sb, "targetholdelev", Cfg.Fs(p.TargetHoldElevation), "elevation lift above aircraft-target line (deg)");
+        Cfg.Line(sb, "targetafterdeath", Cfg.Fs(p.TargetAfterDeath), "seconds to follow a destroyed target or hold its last direction (0-10, 0 = off)");
     }
 }

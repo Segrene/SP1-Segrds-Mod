@@ -1,4 +1,4 @@
-// AceCamera.cs - Ace Combat 8 style third-person flight camera mod for SimplePlanes. v1.1
+// AceCamera.cs - Ace Combat 8 style third-person flight camera mod for SimplePlanes. v1.3
 //
 // Architecture (zero-fight native hook):
 //   - Injects a dedicated "Ace Camera" ChaseCameraController instance right after Chase View in
@@ -34,7 +34,7 @@ using SgModUi;
 
 public class AceCamera : MonoBehaviour
 {
-    public const string Version = "1.1";
+    public const string Version = "1.3";
     public const string ViewModeName = "Ace Camera";
     const int TerrainLayerMask = 1048576; // 1 << 20 (same as InteractiveCameraController.ForceCameraAboveTerrain)
     const BindingFlags AnyInst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -93,6 +93,7 @@ public class AceCamera : MonoBehaviour
     bool wasAceSelected;
     bool prevTargetHoldKeyDown;
     bool targetHoldToggledOn;
+    readonly PadlockTarget padlockTarget = new PadlockTarget();
     readonly TargetKeyHoldState targetKeyHold = new TargetKeyHoldState();
     bool targetKeyHoldActive;
     bool nextTargetDisabledByUs;
@@ -306,6 +307,7 @@ public class AceCamera : MonoBehaviour
         if (e == null) return;
         Vector3 delta = e.OldFloatingOriginOffset - e.NewFloatingOriginOffset;
         solver.ApplyFloatingOriginShift(delta);
+        padlockTarget.ApplyFloatingOriginShift(delta);
     }
 
     void OnLevelReset(object sender, EventArgs e)
@@ -340,6 +342,7 @@ public class AceCamera : MonoBehaviour
         fixedCallbacks = lateCallbacks = 0;
         hasLastOutput = false;
         solver.Reset();
+        padlockTarget.Reset();
     }
 
     void RestoreGameTargetInputs()
@@ -730,6 +733,7 @@ public class AceCamera : MonoBehaviour
                     mCamMgrSwitchToViewMode.Invoke(hookedCamMgr, new object[] { "Chase View", true, false });
                 wasAceSelected = false;
                 solver.Reset();
+                padlockTarget.Reset();
             }
         }
         catch (Exception) { }
@@ -802,6 +806,7 @@ public class AceCamera : MonoBehaviour
             lastAppliedFov = -1f;
             lastWallRealtime = -1f;
             solver.Reset();
+            padlockTarget.Reset();
         }
 
         UpdateTargetHoldInput(camMgr);
@@ -851,9 +856,7 @@ public class AceCamera : MonoBehaviour
         if (aircraft == null) return false;
         ITargetingSystem ts = aircraft.TargetingSystem;
         ITarget t = ts != null ? ts.CurrentTarget : null;
-        if (t == null || t.IsDead) return false;
-        Vector3 pos = t.Position;
-        return !float.IsNaN(pos.x) && !float.IsNaN(pos.y) && !float.IsNaN(pos.z);
+        return PadlockTarget.TryLivePosition(t, out _);
     }
 
     void UpdateTargetHoldInput(object camMgr)
@@ -861,9 +864,8 @@ public class AceCamera : MonoBehaviour
         bool uiBlocked = GUIUtility.keyboardControl != 0 || GameUi.NguiTyping || GameUi.DialogOpen || GameUi.MenuOpen || IsDevConsoleOpen();
         bool inAce = common.Enabled && IsAceCameraSelected(camMgr);
         bool toggleMode = ActiveProfile.TargetHoldToggle;
-        bool hasAliveTarget = inAce && ActiveProfile.TargetHoldEnabled && HasAliveTarget();
-
-        if (!inAce || !ActiveProfile.TargetHoldEnabled || !toggleMode || !hasAliveTarget)
+        // Resolve clears the toggle only after any post-destruction tracking ends.
+        if (!inAce || !ActiveProfile.TargetHoldEnabled || !toggleMode)
         {
             targetHoldToggledOn = false;
         }
@@ -879,14 +881,13 @@ public class AceCamera : MonoBehaviour
             if (toggleMode && down && !prevTargetHoldKeyDown)
             {
                 if (targetHoldToggledOn) targetHoldToggledOn = false;
-                else if (hasAliveTarget) targetHoldToggledOn = true;
+                else if (HasAliveTarget()) targetHoldToggledOn = true;
             }
             prevTargetHoldKeyDown = down;
         }
 
         // 2. Game Next-Target key tap/hold intercept (short tap = NextTarget, long hold = Target Hold / toggle)
-        bool wantIntercept = Application.isFocused && inAce && ActiveProfile.TargetKeyHoldEnabled && ActiveProfile.TargetHoldEnabled;
-        if (!wantIntercept)
+        if (!Application.isFocused || !inAce || !ActiveProfile.TargetHoldEnabled)
         {
             RestoreGameTargetInputs();
             return;
@@ -896,6 +897,14 @@ public class AceCamera : MonoBehaviour
         try { gi = SgServices.Instance.GameInputs; } catch (Exception) { }
         IGameInput nextIn = gi != null ? gi.NextTarget : null;
         IGameInput prevIn = gi != null ? gi.PreviousTarget : null;
+        if (!ActiveProfile.TargetKeyHoldEnabled)
+        {
+            RestoreGameTargetInputs();
+            if (!uiBlocked && ((nextIn != null && nextIn.GetButtonDownIfEnabled()) ||
+                               (prevIn != null && prevIn.GetButtonDownIfEnabled())))
+                padlockTarget.Reset();
+            return;
+        }
         if (nextIn == null)
         {
             RestoreGameTargetInputs();
@@ -930,7 +939,7 @@ public class AceCamera : MonoBehaviour
             if (keyOut.ToggleTargetHold)
             {
                 if (targetHoldToggledOn) targetHoldToggledOn = false;
-                else if (hasAliveTarget) targetHoldToggledOn = true;
+                else if (HasAliveTarget()) targetHoldToggledOn = true;
             }
         }
         else
@@ -955,6 +964,10 @@ public class AceCamera : MonoBehaviour
                 prevTargetDisabledByUs = false;
             }
         }
+
+        if (keyOut.FireNextTarget || (!uiBlocked && !paused && !keyOut.SuppressPreviousTarget &&
+                                      prevIn != null && prevIn.GetButtonDownIfEnabled()))
+            padlockTarget.Reset();
 
         if (keyOut.FireNextTarget)
         {
@@ -1047,6 +1060,7 @@ public class AceCamera : MonoBehaviour
             {
                 wasAceSelected = true;
                 solver.Reset();
+                padlockTarget.Reset();
                 lastAppliedFov = -1f;
                 lastSolvedFixedTick = fixedTickCounter;
                 lastWallRealtime = Time.realtimeSinceStartup;
@@ -1086,21 +1100,7 @@ public class AceCamera : MonoBehaviour
             float lookUD = pInterLookUD != null ? (float)pInterLookUD.GetValue(aceController, null) : 0f;
             bool userLooking = touching || Mathf.Abs(lookLR) > 0.001f || Mathf.Abs(lookUD) > 0.001f || deltaMoved;
 
-            // Target Hold query via official IAircraftScript.TargetingSystem.CurrentTarget
-            bool hasTarget = false;
-            Vector3 targetPos = Vector3.zero;
-            lastTargetName = "";
-            if (aircraft != null)
-            {
-                ITargetingSystem ts = aircraft.TargetingSystem;
-                ITarget t = ts != null ? ts.CurrentTarget : null;
-                if (t != null && !t.IsDead)
-                {
-                    targetPos = t.Position;
-                    hasTarget = !float.IsNaN(targetPos.x) && !float.IsNaN(targetPos.y) && !float.IsNaN(targetPos.z);
-                    lastTargetName = t.TargetType.ToString();
-                }
-            }
+            var selected = aircraft?.TargetingSystem?.CurrentTarget;
 
             bool uiBlocked = GUIUtility.keyboardControl != 0 || GameUi.NguiTyping || GameUi.DialogOpen || GameUi.MenuOpen || IsDevConsoleOpen();
             bool keyDown = !uiBlocked && ActiveProfile.KeyTargetHold != KeyCode.None && Input.GetKey(ActiveProfile.KeyTargetHold);
@@ -1125,6 +1125,12 @@ public class AceCamera : MonoBehaviour
             float nowRt = Time.realtimeSinceStartup;
             float wallDt = lastWallRealtime >= 0f ? Mathf.Clamp(nowRt - lastWallRealtime, 0f, 0.1f) : Time.unscaledDeltaTime;
             lastWallRealtime = nowRt;
+
+            bool hasTarget = padlockTarget.Resolve(selected, craftPos + panOffset,
+                ActiveProfile.TargetHoldEnabled && targetHoldReq, ActiveProfile.TargetAfterDeath,
+                paused ? 0f : wallDt, simDt, out var targetPos);
+            if (!hasTarget) targetHoldToggledOn = false;
+            lastTargetName = padlockTarget.AfterDeath ? "Destroyed" : hasTarget ? selected.TargetType.ToString() : "";
 
             var input = new AceCameraInput
             {
@@ -1611,6 +1617,7 @@ public class AceCamera : MonoBehaviour
 
             p.TargetHoldSpeed = MenuRange("Track spd", p.TargetHoldSpeed, 2f, 20f, 0.5f, p.TargetHoldSpeed.ToString("0.0", IC));
             p.TargetHoldElevation = MenuRange("Elevation", p.TargetHoldElevation, 0f, 25f, 1f, p.TargetHoldElevation.ToString("0", IC) + " deg");
+            p.TargetAfterDeath = MenuRange("After kill", p.TargetAfterDeath, 0f, 10f, 0.5f, p.TargetAfterDeath.ToString("0.0", IC) + " s");
         }
 
         if (Ui.Fold(ref foldAdvanced, "Advanced"))

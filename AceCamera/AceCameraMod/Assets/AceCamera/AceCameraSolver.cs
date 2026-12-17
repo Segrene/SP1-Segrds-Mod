@@ -20,8 +20,8 @@ public struct AceCameraInput
     public bool UserLooking;             // True while dragging or look axis active
     public bool ForceRecenter;           // True on manual recenter press
     public bool TargetHoldRequested;     // True while Target Hold is active
-    public bool HasTarget;               // True when CurrentTarget exists and is alive
-    public Vector3 TargetPosition;       // CurrentTarget.Position
+    public bool HasTarget;               // Valid live or post-destruction aim point
+    public Vector3 TargetPosition;       // World-space aim point
     public bool Paused;
     public float SimDt;                  // Physics step dt (0 when paused or render-only pass)
     public float WallDt;                 // Wall-clock dt (0 on render-only re-projection pass)

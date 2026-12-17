@@ -10,7 +10,7 @@ Four standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is
 
 | Mod | Version | Scope | Links | Summary |
 | --- | --- | --- | --- | --- |
-| **AceCamera** | 1.1 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Fighter-style third-person chase camera (`Ace Camera`) with customizable profiles (Rigid / Dynamic / Velocity), optional horizon leveling, per-profile hotkeys/UI/Target Hold bindings, auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock. |
+| **AceCamera** | 1.3 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Fighter-style third-person chase camera (`Ace Camera`) with customizable profiles (Rigid / Dynamic / Velocity), optional horizon leveling, per-profile hotkeys/UI/Target Hold bindings, auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock with a configurable delay after target destruction. |
 | **FlightHUD** | 1.18 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Third-person and first-person flight HUD with terrain minimap, full-screen World Map route planner & 3D waypoint guidance, horizon, pitch ladder, FPM, speed/altitude/heading/fuel/throttle/AG readouts, warnings, weapon list, lock-on circle, and F9 stock marker retention. |
 | **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
 | **ViewDistance** | 1.10 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | Percentage-based view distance scaler with Vanilla / Optimal (500%, Fog same) presets, independent fog controls (including Off / Clear), shrink safety guards, island/terrain load distance, camera far clip, sky dome, sea surface, LOD bias, and terrain details. |
@@ -24,6 +24,10 @@ Subscribe on **Steam Workshop**, or download the `.spmod` files from [**Releases
 ```
 
 Then enable them from the in-game **Mods** menu and restart SimplePlanes.
+
+## AceCamera Target Hold
+
+Keep holding **N** or leave Toggle on to watch a destroyed target for 3 seconds. If the wreck disappears, the camera holds its last direction. Set **CAM → Target Hold (Padlock) → After kill** per profile from 0 (off) to 10 seconds. Release Hold, turn off Toggle or cycle targets to end the delay early.
 
 ## Settings and Removal
 

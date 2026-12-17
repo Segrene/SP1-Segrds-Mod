@@ -18,7 +18,7 @@ public static class AceCameraBatch
     const string ModAuthor = "Segrene";
     const string ModDescription = "Ace Combat 8 style third-person flight camera with customizable profile dropdown (add/rename/remove + Rigid, Dynamic, Velocity presets), optional horizon leveling, auto-recenter, 0-180 deg AoA blending, speed/G dynamic FOV, and Target Hold padlock.";
     const int ModVersionMajor = 1;
-    const int ModVersionMinor = 1;
+    const int ModVersionMinor = 3;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     const string WorkshopTitle = "AceCamera";

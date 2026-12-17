@@ -19,7 +19,9 @@ Every profile saves its full setup independently, including horizon leveling, Ta
 [list]
 [*][b]Next-target key hold[/b] - short-tap your game Next Target key (Tab or gamepad binding) to switch targets as usual; hold it past [i]Hold time[/i] (default 0.22 s) to track the selected target without changing targets. Pressing Left Shift for throttle while holding Tab keeps tracking active without firing Previous Target.
 [*][b]Dedicated key[/b] - works alongside Next-target key hold. Pick [b]N[/b] (default), [b]Mid[/b] (middle click), [b]M4[/b], [b]M5[/b], [b]None[/b], or any Unity KeyCode in the config file.
-[*][b]Hold and Toggle modes[/b] - [b]Hold[/b] tracks while the key is held; [b]Toggle[/b] switches tracking on or off on a long hold (Next Target) or press (dedicated key). Short-tapping Next Target while toggled on switches to the next target and keeps tracking it. Both triggers do nothing when no target is selected, and toggle turns off automatically if no targets remain.
+[*][b]Hold and Toggle modes[/b] - [b]Hold[/b] tracks while the key is held. [b]Toggle[/b] switches tracking on or off on a long hold (Next Target) or press (dedicated key).
+[*][b]After kill[/b] - keep watching a destroyed target for 3 seconds by default. If the wreck disappears, the camera holds its last direction. Then it follows the current selection or returns to chase and clears the toggle if no target remains. Release Hold, turn off Toggle or cycle targets to end the delay early. Set the time per profile from 0 (off) to 10 seconds.
+[*]For aircraft, the camera estimates the wreck's path from its last flight velocity and gravity. It uses nearby position updates but ignores sudden jumps from detached parts.
 [/list]
 
 [h2]How to use[/h2]
