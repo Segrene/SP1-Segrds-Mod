@@ -1,0 +1,20 @@
+[h1]WutheringWinds 1.0[/h1]
+Practice a crosswind landing, climb through a cloud deck or fly into the center of a thunderstorm. Wind, turbulence and vertical drafts affect how your aircraft handles.
+
+[h2]Getting started[/h2]
+Enable the mod, restart SimplePlanes and open [b]WW[/b] in flight. Choose one of 16 presets. Try Calm for a gentle breeze, Crosswind for approaches, Sea Fog for low visibility, or Tempest for towering storm cells. New installations start with Yinshi.
+
+[list]
+[*]Moving volumetric clouds, localized showers, cockpit rain and thunder that arrives after the flash.
+[*]Adjustable lightning effects, including instrument interference, temporary missile lock loss and optional aircraft damage.
+[*]Cloud and rain quality settings for different graphics budgets.
+[/list]
+
+[b]Insert[/b] hides or restores the mod button and open window. F9 controls the stock interface separately. Settings are saved in WutheringWinds/wutheringwinds.cfg under the game's data folder.
+
+Works on its own. Add [b]WutheringTides[/b] in Auto mode to drive the sea with the same weather. The footage also shows a compatible FlightHUD build. Radar and custom HUD effects depend on FlightHUD support.
+
+[b]Flashing lights[/b] occur during thunderstorms. Choose Clear or Calm to fly without lightning.
+
+First public release. Source and feedback: https://github.com/Segrene/SP1-Segrds-Mod
+Unofficial mod. AI tools assisted with code and documentation.

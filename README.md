@@ -1,6 +1,6 @@
 # SP1-Segrds-Mod
 
-Four standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is an independent Unity project and can be built and installed on its own.
+Six standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is an independent Unity project and can be built and installed on its own.
 
 [**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**Latest release (`.spmod`)**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest) · [**SimplePlanes 2 mods**](https://github.com/Segrene/SP2-Segrds-Mod)
 
@@ -10,6 +10,8 @@ Four standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is
 
 | Mod | Version | Scope | Links | Summary |
 | --- | --- | --- | --- | --- |
+| **WutheringWinds** | 1.0 (first release) | Weather | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringWinds.spmod) | Fly through layered clouds, local rain and thunderheads with wind shear, turbulence and adjustable lightning effects. |
+| **WutheringTides** | 1.0 (first release) | Ocean | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringTides.spmod) | GPU waves, whitecaps, moving ship decks and optional wave buoyancy. Auto mode follows WutheringWinds. |
 | **AceCamera** | 1.3 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Fighter-style third-person chase camera (`Ace Camera`) with customizable profiles (Rigid / Dynamic / Velocity), optional horizon leveling, per-profile hotkeys/UI/Target Hold bindings, auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock with a configurable delay after target destruction. |
 | **FlightHUD** | 1.18 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Third-person and first-person flight HUD with terrain minimap, full-screen World Map route planner & 3D waypoint guidance, horizon, pitch ladder, FPM, speed/altitude/heading/fuel/throttle/AG readouts, warnings, weapon list, lock-on circle, and F9 stock marker retention. |
 | **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
@@ -25,6 +27,12 @@ Subscribe on **Steam Workshop**, or download the `.spmod` files from [**Releases
 
 Then enable them from the in-game **Mods** menu and restart SimplePlanes.
 
+## Weather and ocean
+
+Open **WW** in flight to choose one of 16 weather presets. Try **Calm** for a light breeze or **Tempest** for severe storms. Thunderstorms can produce flashes, damage and brief instrument failures. Use **WT** to select the sea state or tune ship motion and buoyancy. Both mods work independently. With both enabled, choose **Auto** and **Link WutheringWinds weather** in WT to synchronize the sea with the weather.
+
+Press **Insert** to hide or restore the WW and WT buttons and windows. **F9** controls the stock interface separately. The weather radar in the previews uses a newer FlightHUD build than the included 1.18.
+
 ## AceCamera Target Hold
 
 Keep holding **N** or leave Toggle on to watch a destroyed target for 3 seconds. If the wreck disappears, the camera holds its last direction. Set **CAM → Target Hold (Padlock) → After kill** per profile from 0 (off) to 10 seconds. Release Hold, turn off Toggle or cycle targets to end the delay early.
@@ -33,6 +41,8 @@ Keep holding **N** or leave Toggle on to watch a destroyed target for 3 seconds.
 
 Each mod writes its configuration file under `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\`:
 
+- `WutheringWinds\wutheringwinds.cfg`
+- `WutheringTides\wutheringtides.cfg`
 - `AceCamera\acecamera.cfg`
 - `FlightHUD\flighthud.cfg`
 - `RefModels\refmodel.cfg`
@@ -57,6 +67,8 @@ Proprietary SimplePlanes ModTools assemblies (`Assets/Jundroo/`) are **not** inc
 
 ```powershell
 # Windows-only build -> <ModProject>\Build\<ModName>.spmod
+unity run "WutheringWinds\WutheringWindsMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringWindsBatch.BuildMod
+unity run "WutheringTides\WutheringTidesMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringTidesBatch.BuildMod
 unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraBatch.BuildMod
 unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.SetupAndBuild
 unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildMod
@@ -66,6 +78,8 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
 To build Steam Workshop packages (Windows + macOS, identical to the Workshop release; close SimplePlanes first, output goes to `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\`):
 
 ```powershell
+unity run "WutheringWinds\WutheringWindsMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringWindsBatch.BuildWorkshopMod
+unity run "WutheringTides\WutheringTidesMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringTidesBatch.BuildWorkshopMod
 unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraBatch.BuildWorkshopMod
 unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.BuildWorkshopMod
 unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildWorkshopMod
@@ -77,6 +91,8 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
 ## Editor Unit Tests
 
 ```powershell
+unity run "WutheringWinds\WutheringWindsMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringWindsTests.RunAll
+unity run "WutheringTides\WutheringTidesMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringTidesTests.RunAll
 unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraTests.RunAll
 unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudTests.RunAll
 unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelGeometryTest.Run

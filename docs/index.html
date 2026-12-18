@@ -129,7 +129,7 @@
     }
     .visual:hover::after, .visual:focus-visible::after { color: var(--accent); border-color: currentColor; }
     dialog {
-      width: min(94vw, 1040px);
+      width: min(96vw, 1920px, 148vh);
       padding: 0;
       color: var(--text);
       background: var(--panel);
@@ -139,7 +139,7 @@
     dialog::backdrop { background: rgba(4, 8, 12, 0.88); }
     .viewer-bar { padding: 10px 12px; }
     .viewer-bar strong { margin-right: auto; }
-    dialog img { width: 100%; max-height: 74vh; object-fit: contain; display: block; }
+    dialog img { width: 100%; max-height: 83vh; object-fit: contain; display: block; }
     .card-body {
       padding: 16px;
       display: flex;
@@ -166,6 +166,11 @@
       border-radius: 999px;
       padding: 1px 8px;
       white-space: nowrap;
+    }
+    .tag.first {
+      color: var(--accent);
+      border-color: rgba(79, 227, 154, 0.32);
+      background: var(--accent-soft);
     }
     .card p {
       margin: 0;
@@ -230,7 +235,7 @@
     <header>
       <p class="eyebrow">SimplePlanes 1 · PC Mods</p>
       <h1>SP1-Segrds-Mod</h1>
-      <p class="lead">Explore four released mods for SimplePlanes on PC and preview two more in development. Download <code>.spmod</code> files from Steam Workshop or GitHub Releases, or build from source.</p>
+      <p class="lead">Six standalone mods for SimplePlanes on PC. Download <code>.spmod</code> files from Steam Workshop or GitHub Releases, or build from source.</p>
       <div class="links">
         <a class="btn primary" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest">Download .spmod</a>
         <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod">GitHub Repository</a>
@@ -242,9 +247,44 @@
       <h2>Released mods</h2>
       <button class="btn" type="button" id="motion" hidden>Play previews</button>
     </div>
+    <p class="lead">Select a preview to enlarge it. Animations play in HD here and Full HD when enlarged. The weather radar shown in the clips uses a newer FlightHUD build than v1.18.</p>
     <div class="grid">
       <article class="card">
-        <a class="visual" href="images/acecamera.webp" aria-label="Enlarge AceCamera preview">
+        <a class="visual" href="images/wutheringwinds-fhd.webp" data-hd="images/wutheringwinds.webp" aria-label="Enlarge WutheringWinds preview">
+          <img src="images/wutheringwinds-still.webp" loading="lazy" alt="A lightning strike disrupts the HUD as a jet flies through heavy rain.">
+        </a>
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">WutheringWinds</h3>
+            <span class="tag first">v1.0 · First release</span>
+          </div>
+          <p>Choose from 16 weather presets, from sea fog to towering thunderstorms. Fly through gusts and heavy rain, or test your instruments against lightning strikes.</p>
+          <div class="card-foot">
+            <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899">Workshop</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringWinds.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/WutheringWinds">Source</a>
+          </div>
+        </div>
+      </article>
+      <article class="card">
+        <a class="visual" href="images/wutheringtides-fhd.webp" data-hd="images/wutheringtides.webp" aria-label="Enlarge WutheringTides preview">
+          <img src="images/wutheringtides-still.webp" loading="lazy" alt="A jet skims the whitecaps beneath a storm front.">
+        </a>
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">WutheringTides</h3>
+            <span class="tag first">v1.0 · First release</span>
+          </div>
+          <p>Skim rolling waves and whitecaps or land on a pitching carrier deck. Link the ocean to WutheringWinds so waves follow the wind and storm clouds darken the water.</p>
+          <div class="card-foot">
+            <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015">Workshop</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringTides.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/WutheringTides">Source</a>
+          </div>
+        </div>
+      </article>
+      <article class="card">
+        <a class="visual" href="images/acecamera-fhd.webp" data-hd="images/acecamera.webp" aria-label="Enlarge AceCamera preview">
           <img src="images/acecamera-still.webp" loading="lazy" alt="The camera swings around a jet as it passes an aircraft carrier.">
         </a>
         <div class="card-body">
@@ -262,7 +302,7 @@
       </article>
 
       <article class="card">
-        <a class="visual" href="images/flighthud.webp" aria-label="Enlarge FlightHUD preview">
+        <a class="visual" href="images/flighthud-fhd.webp" data-hd="images/flighthud.webp" aria-label="Enlarge FlightHUD preview">
           <img src="images/flighthud-still.webp" loading="lazy" alt="A pilot banks through waypoint gates with a pitch ladder and minimap in view.">
         </a>
         <div class="card-body">
@@ -298,7 +338,7 @@
       </article>
 
       <article class="card">
-        <a class="visual" href="images/viewdistance.webp" aria-label="Enlarge ViewDistance preview">
+        <a class="visual" href="images/viewdistance-fhd.webp" data-hd="images/viewdistance.webp" aria-label="Enlarge ViewDistance preview">
           <img src="images/viewdistance-still.webp" loading="lazy" alt="Distant islands stay visible across the water during a high-altitude flight.">
         </a>
         <div class="card-body">
@@ -316,34 +356,6 @@
       </article>
     </div>
 
-    <h2>In development</h2>
-    <div class="grid">
-      <article class="card">
-        <a class="visual" href="images/wutheringwinds.webp" aria-label="Enlarge WutheringWinds preview">
-          <img src="images/wutheringwinds-still.webp" loading="lazy" alt="A lightning strike disrupts the HUD as a jet flies through heavy rain.">
-        </a>
-        <div class="card-body">
-          <div class="card-head">
-            <h3 class="card-title">WutheringWinds</h3>
-            <span class="tag">Preview · Weather</span>
-          </div>
-          <p>Fly through towering storm clouds, gusts and driving rain. Watch the weather radar in FlightHUD and see how a lightning strike disrupts the instruments.</p>
-        </div>
-      </article>
-      <article class="card">
-        <a class="visual" href="images/wutheringtides.webp" aria-label="Enlarge WutheringTides preview">
-          <img src="images/wutheringtides-still.webp" loading="lazy" alt="A jet skims the whitecaps beneath a storm front.">
-        </a>
-        <div class="card-body">
-          <div class="card-head">
-            <h3 class="card-title">WutheringTides</h3>
-            <span class="tag">Preview · Ocean</span>
-          </div>
-          <p>Skim rolling waves and whitecaps or land on a pitching carrier deck. Link the ocean to WutheringWinds so waves follow the wind and storm clouds darken the water.</p>
-        </div>
-      </article>
-    </div>
-
     <h2>Build Prerequisites</h2>
     <div class="box">
       <p style="margin:0;color:var(--muted);">Proprietary Jundroo ModTools binaries (<code>Assets/Jundroo/</code>) are excluded from the repository. To build identical <code>.spmod</code> files locally, you need:</p>
@@ -353,6 +365,8 @@
         <li><strong>Mac Build Support (Mono)</strong> is optional for Windows-only builds and required for Steam Workshop builds. Close SimplePlanes before running <code>BuildWorkshopMod</code>. It writes directly to the game's <code>Mods</code> folder and can replace an installed copy.</li>
       </ul>
 <pre><code># Clone to a short path on Windows, import ModTools, then build:
+unity run "WutheringWinds\WutheringWindsMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringWindsBatch.BuildMod
+unity run "WutheringTides\WutheringTidesMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringTidesBatch.BuildMod
 unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraBatch.BuildMod
 unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.SetupAndBuild
 unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildMod
@@ -383,14 +397,17 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
     let current;
     let playing;
 
+    function updateViewer() {
+      enlarged.src = playing ? current.closest('a').href : current.src;
+    }
     function setPlaying(play) {
       playing = play;
       for (const link of previews) {
         const img = link.querySelector('img');
         img.dataset.still ||= img.src;
-        img.src = play ? link.href : img.dataset.still;
+        img.src = play ? link.dataset.hd : img.dataset.still;
       }
-      if (current) enlarged.src = current.src;
+      if (current) updateViewer();
       motion.textContent = viewerMotion.textContent = play ? 'Stop previews' : 'Play previews';
     }
     function followPreference() {
@@ -410,7 +427,7 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
           document.getElementById('viewer-title').textContent = link.closest('article').querySelector('h3').textContent;
           viewerMotion.hidden = !current.dataset.still;
           enlarged.alt = current.alt;
-          enlarged.src = current.src;
+          updateViewer();
           viewer.showModal();
         });
       }

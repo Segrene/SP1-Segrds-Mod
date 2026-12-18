@@ -1,0 +1,18 @@
+[h1]WutheringTides 1.0[/h1]
+Take a floatplane through rolling swells or try a carrier landing on a moving deck. GPU-driven ocean waves, whitecaps and storm lighting bring the sea to life.
+
+[h2]Getting started[/h2]
+Enable the mod, restart SimplePlanes and open [b]WT[/b] in flight. Choose Glassy, Moderate, Rough, Gale or Tempest for a fixed sea state. Auto is the default.
+
+[list]
+[*]Tune wave height and graphics quality, or adjust near-surface buoyancy and ship motion.
+[*]Stock ships follow the waves. Ship motion starts at half strength.
+[*]With [b]WutheringWinds[/b] installed, select Auto and enable [b]Link WutheringWinds weather[/b] to follow the wind and storm lighting.
+[/list]
+
+[b]Insert[/b] hides or restores the mod button and open window. F9 controls the stock interface separately. Settings are saved in WutheringTides/wutheringtides.cfg under the game's data folder.
+
+Works on its own. The storm clouds and rain in the preview come from WutheringWinds.
+
+First public release. Source and feedback: https://github.com/Segrene/SP1-Segrds-Mod
+Unofficial mod. AI tools assisted with code and documentation.
