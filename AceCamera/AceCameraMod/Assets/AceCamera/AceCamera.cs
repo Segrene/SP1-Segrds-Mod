@@ -13,7 +13,7 @@
 //     CameraScript, TargetBoxScript, TOD_Camera, FlightHUD, MainCamera, and CameraPlane stay 100% locked in sync.
 //
 // UI / cfg:
-//   Shared ModUi.cs (Kit 1.4, internal SgModUi). Screen button on left bar slot 6 (drag to move, Insert hides all).
+//   Shared ModUi.cs (Kit 1.6, internal SgModUi). Screen button on left bar slot 6 (drag to move, Insert hides all).
 //   Settings: %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\AceCamera\acecamera.cfg (live reload within 1 s).
 //   All UI text, cfg comments, and logs are English only. C# 7.3 / Unity 2022.3.9f1.
 using System;
@@ -32,9 +32,10 @@ using Jundroo.SimplePlanes.ModTools.Interfaces.Targeting;
 using UnityEngine;
 using SgModUi;
 
-public class AceCamera : MonoBehaviour
+[DefaultExecutionOrder(500)]
+public partial class AceCamera : MonoBehaviour
 {
-    public const string Version = "1.3";
+    public const string Version = "1.5";
     public const string ViewModeName = "Ace Camera";
     const int TerrainLayerMask = 1048576; // 1 << 20 (same as InteractiveCameraController.ForceCameraAboveTerrain)
     const BindingFlags AnyInst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -113,7 +114,7 @@ public class AceCamera : MonoBehaviour
     string lastTargetName = "";
     string lastErrorNote = "";
 
-    // ---------------- UI (SgModUi Kit 1.4) ----------------
+    // ---------------- UI (SgModUi Kit 1.6) ----------------
     readonly ModWindow win = new ModWindow(0x4143414D, "AceCamera " + Version) { Width = 360f };
     readonly ScreenButton btn = new ScreenButton(6);            // Slot 6 on the shared left mod bar
     readonly Toast toast = new Toast("AceCamera", 6);
@@ -214,10 +215,13 @@ public class AceCamera : MonoBehaviour
     void OnEnable()
     {
         SubscribeEvents();
+        if (instance == this) StartCoroutine(RestoreAfterRender());
     }
 
     void OnDisable()
     {
+        StopAllCoroutines();
+        ReleaseViewHooks();
         RestoreGameTargetInputs();
         UnsubscribeEvents();
         GameKeyboard.Release();
@@ -319,6 +323,7 @@ public class AceCamera : MonoBehaviour
 
     void ResetSessionState()
     {
+        ReleaseViewHooks();
         hookedCamMgr = null;
         aceController = null;
         realTrackFn = null;
@@ -329,6 +334,7 @@ public class AceCamera : MonoBehaviour
 
     void ResetFlightState()
     {
+        ResetHead();
         RestoreGameTargetInputs();
         wasAceSelected = false;
         targetHoldToggledOn = false;
@@ -387,6 +393,7 @@ public class AceCamera : MonoBehaviour
             common = c;
             profiles = loaded;
             cfgVersion = ver;
+            ShareScreenPrefs(ActiveProfile);
             profileDropdownOpen = false;
             renamingProfile = false;
             confirmDeleteProfile = false;
@@ -690,12 +697,12 @@ public class AceCamera : MonoBehaviour
 
             aceController = ctrl;
 
-            // Restore Ace Camera if it was saved as the default view in PlayerPrefs
+            // Optional flight startup override never writes the game default.
             if (!restoredDefaultThisLevel && common.Enabled && !IsXrActive(camMgr))
             {
                 restoredDefaultThisLevel = true;
                 string prefKey = GetNextViewPrefKey();
-                if (!string.IsNullOrEmpty(prefKey) && PlayerPrefs.GetString(prefKey, "") == ViewModeName)
+                if (!IsSpecialView(camMgr) && (common.StartInAce || (!string.IsNullOrEmpty(prefKey) && PlayerPrefs.GetString(prefKey, "") == ViewModeName)))
                 {
                     SelectAceCamera(camMgr, false, false);
                 }
@@ -776,6 +783,7 @@ public class AceCamera : MonoBehaviour
 
     void Update()
     {
+        RestoreHead();
         GameKeyboard.Update();
 
         if (saveAt >= 0f && Time.realtimeSinceStartup >= saveAt)
@@ -798,6 +806,7 @@ public class AceCamera : MonoBehaviour
 
         object camMgr = GetCameraManager();
         EnsureInjected(camMgr);
+        RefreshViews(camMgr);
 
         if (wasAceSelected && (!Alive(camMgr) || !IsAceCameraSelected(camMgr)))
         {
@@ -814,8 +823,7 @@ public class AceCamera : MonoBehaviour
 
     void LateUpdate()
     {
-        // Only maintains NGUI click/wheel blockers for the mod menu and button.
-        // Camera pose is driven natively inside CameraManagerScript.UpdateCamera() via ResolveAnchorCallback.
+        ApplyHead();
         blocker.Set(0, menuOpenRect.width > 0f, menuOpenRect, drawnScale);
         blocker.Set(1, buttonRect.width > 0f, buttonRect, drawnScale);
     }
@@ -828,7 +836,12 @@ public class AceCamera : MonoBehaviour
         if (Keys.Pressed(bindings.KeyButton))
         {
             bindings.ShowButton = !bindings.ShowButton;
+            ShareScreenPrefs(bindings);
             MarkDirty();
+            // Insert hides the open menu with the button and brings it back (Kit 1.6)
+            bool wasOpen = win.Open;
+            win.FollowButton(bindings.ShowButton);
+            if (wasOpen && !win.Open) MenuClosed();
         }
         if (Keys.Pressed(bindings.KeyMenu))
         {
@@ -1044,6 +1057,35 @@ public class AceCamera : MonoBehaviour
 
     // ---------------- Native callback invoked inside ChaseCameraController.Update() ----------------
 
+    // Optional, pull-based motion. A provider returns local angular offsets (degrees)
+    // for the current pose. No cross-mod references or persistent camera offsets.
+    Func<Quaternion, Vector3> weatherMotion;
+    float nextWeatherProbe;
+
+    Vector3 ReadWeatherMotion(Quaternion frame)
+    {
+        try
+        {
+            if (weatherMotion == null && Time.realtimeSinceStartup >= nextWeatherProbe)
+            {
+                nextWeatherProbe = Time.realtimeSinceStartup + 5f;
+                Type provider = GameUi.FindType("WutheringWinds");
+                var sample = provider?.GetMethod("SampleCameraMotion", BindingFlags.Static | BindingFlags.Public,
+                    null, new[] { typeof(Quaternion) }, null);
+                if (sample != null && sample.ReturnType == typeof(Vector3))
+                    weatherMotion = (Func<Quaternion, Vector3>)Delegate.CreateDelegate(typeof(Func<Quaternion, Vector3>), sample);
+            }
+            return weatherMotion != null ? weatherMotion(frame) : Vector3.zero;
+        }
+        catch (Exception e)
+        {
+            weatherMotion = null;
+            nextWeatherProbe = Time.realtimeSinceStartup + 10f;
+            lastErrorNote = "Weather motion: " + e.Message;
+            return Vector3.zero;
+        }
+    }
+
     Transform ResolveAnchorCallback()
     {
         EnsureDummyAnchor();
@@ -1166,6 +1208,9 @@ public class AceCamera : MonoBehaviour
             Vector3 finalPos = output.CameraPosition;
             Quaternion finalRot = output.CameraRotation;
             ApplyTerrainAndSeaClearance(craftPos, output.LookAtReference, ref finalPos, ref finalRot);
+            if (!paused)
+                finalRot = AceCameraSolver.ApplyExternalMotion(finalRot, ReadWeatherMotion(finalRot),
+                    output.PadlockBlend, userLooking, ActiveProfile.LevelHorizon);
             if (ActiveProfile.LevelHorizon)
             {
                 Transform camTf = pCamMgrCamTransform != null ? pCamMgrCamTransform.GetValue(hookedCamMgr, null) as Transform : null;
@@ -1259,16 +1304,33 @@ public class AceCamera : MonoBehaviour
 
     float UiScale { get { return Ui.Scale(ActiveProfile.UiScale); } }
 
+    // The screen button (position, visibility) and the UI size are one setting for the whole mod, so switching
+    // profiles never moves or hides the button. The cfg still stores them in every profile section (same values).
+    void ShareScreenPrefs(AceCameraProfile from)
+    {
+        if (from == null || profiles == null) return;
+        for (int i = 0; i < profiles.Count; i++)
+        {
+            AceCameraProfile p = profiles[i];
+            if (p == null || ReferenceEquals(p, from)) continue;
+            p.UiScale = from.UiScale;
+            p.ShowButton = from.ShowButton;
+            p.ButtonPos = from.ButtonPos;
+        }
+    }
+
     void ToggleMenu()
     {
         win.Toggle();
-        if (!win.Open)
-        {
-            profileDropdownOpen = false;
-            renamingProfile = false;
-            confirmDeleteProfile = false;
-            FlushSave();
-        }
+        if (!win.Open) MenuClosed();
+    }
+
+    void MenuClosed()
+    {
+        profileDropdownOpen = false;
+        renamingProfile = false;
+        confirmDeleteProfile = false;
+        FlushSave();
     }
 
     void EnsureDropdownStyles()
@@ -1327,7 +1389,12 @@ public class AceCamera : MonoBehaviour
             int r = btn.Draw(label, common.Enabled, win.Open, w, h);
             ActiveProfile.ButtonPos = btn.Pos;
             if (r == ScreenButton.Clicked) ToggleMenu();
-            else if (r == ScreenButton.Moved) MarkDirty();
+            else if (r == ScreenButton.Moved)
+            {
+                ShareScreenPrefs(ActiveProfile);
+                if (!win.Open) win.Unplace();   // reopen beside the moved button
+                MarkDirty();
+            }
             buttonRect = btn.Rect;
         }
 
@@ -1536,6 +1603,11 @@ public class AceCamera : MonoBehaviour
             GUILayout.EndHorizontal();
         }
 
+        // Sections scroll when the window would be taller than the screen; the footer stays visible.
+        win.BeginBody();
+
+        DrawViewSettings();
+
         // One-click preset loader into current profile (keeps profile name)
         GUILayout.BeginHorizontal();
         GUILayout.Label("Preset", GUILayout.Width(Ui.ChoiceLabelWidth));
@@ -1578,10 +1650,10 @@ public class AceCamera : MonoBehaviour
             p.SpeedFovMax = MenuRange("Speed FOV", p.SpeedFovMax, 0f, 30f, 0.5f, "+" + p.SpeedFovMax.ToString("0.0", IC) + " deg");
             p.GFovMax = MenuRange("High-G FOV", p.GFovMax, 0f, 25f, 0.5f, "+" + p.GFovMax.ToString("0.0", IC) + " deg");
             p.FovSmooth = MenuRange("FOV smooth", p.FovSmooth, 1f, 15f, 0.5f, p.FovSmooth.ToString("0.0", IC));
-            p.SpeedFovStart = MenuRange("Speed min", p.SpeedFovStart, 30f, 350f, 10f, p.SpeedFovStart.ToString("0", IC) + " m/s");
-            float minFull = Mathf.Max(100f, p.SpeedFovStart + 20f);
+            p.SpeedFovStart = MenuRange("Speed min", p.SpeedFovStart, 30f, 400f, 10f, p.SpeedFovStart.ToString("0", IC) + " m/s");
+            float minFull = p.SpeedFovStart + 20f;   // same floor as AceCameraProfile.Clamp
             if (p.SpeedFovFull < minFull) p.SpeedFovFull = minFull;
-            p.SpeedFovFull = MenuRange("Speed max", p.SpeedFovFull, minFull, 800f, 10f, p.SpeedFovFull.ToString("0", IC) + " m/s");
+            p.SpeedFovFull = MenuRange("Speed max", p.SpeedFovFull, minFull, 900f, 10f, p.SpeedFovFull.ToString("0", IC) + " m/s");
         }
 
         if (Ui.Fold(ref foldTarget, "Target Hold (Padlock)"))
@@ -1622,10 +1694,17 @@ public class AceCamera : MonoBehaviour
 
         if (Ui.Fold(ref foldAdvanced, "Advanced"))
         {
-            if (Ui.ScaleRow(ref p.UiScale)) MarkDirty();
-            p.ShowButton = MenuToggle(p.ShowButton, "Screen button (drag to move)");
+            if (Ui.ScaleRow(ref p.UiScale)) { ShareScreenPrefs(p); MarkDirty(); }
+            bool showButton = MenuToggle(p.ShowButton, "Screen button (drag to move)");
+            if (showButton != p.ShowButton) { p.ShowButton = showButton; ShareScreenPrefs(p); }
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Reset button pos")) { p.ButtonPos = new Vector2(-1f, -1f); MarkDirty(); }
+            if (GUILayout.Button("Reset button pos"))
+            {
+                p.ButtonPos = new Vector2(-1f, -1f);
+                ShareScreenPrefs(p);
+                win.Unplace();
+                MarkDirty();
+            }
             if (GUILayout.Button("Dump info")) WriteDiagnosticDump();
             GUILayout.EndHorizontal();
 
@@ -1637,12 +1716,21 @@ public class AceCamera : MonoBehaviour
                 + (p.KeyRecenter != KeyCode.None ? ", Recenter " + KeyDisplay(p.KeyRecenter) : ""));
         }
 
+        win.EndBody();
+
         switch (Ui.Footer(true, true))
         {
             case Ui.FooterDefaults:
             {
+                // Keep the shared screen button and UI size; restore the rest of this profile.
                 AceCameraProfile cur = ActiveProfile;
+                float keepScale = cur.UiScale;
+                bool keepButton = cur.ShowButton;
+                Vector2 keepPos = cur.ButtonPos;
                 cur.CopySettingsFrom(AceCameraProfile.CreateDefaultByName(cur.Name));
+                cur.UiScale = keepScale;
+                cur.ShowButton = keepButton;
+                cur.ButtonPos = keepPos;
                 if (!cur.TargetHoldToggle) targetHoldToggledOn = false;
                 if (!cur.AutoRecenter) userDelta.x = cur.BasePitch;
                 MarkDirty();
@@ -1668,7 +1756,7 @@ public class AceCamera : MonoBehaviour
                       (profileDropdownOpen ? 128 : 0) |
                       (renamingProfile ? 256 : 0) |
                       (confirmDeleteProfile ? 512 : 0) |
-                      (Mathf.Min(profiles.Count, 7) << 10);
+                      (Mathf.Min(profiles.Count, 7) << 10) | (foldViews ? 8192 : 0);
         if (foldSig != menuFoldSig)
         {
             if (menuFoldSig >= 0) shrinkMenu = true;
@@ -1703,6 +1791,7 @@ public class AceCamera : MonoBehaviour
             sb.AppendLine("Reflection missing: " + (reflectionMissing.Length > 0 ? reflectionMissing : "(none)"));
             sb.AppendLine("Last error: " + (lastErrorNote.Length > 0 ? lastErrorNote : "(none)"));
             sb.AppendLine("Hooked CameraManager: " + Alive(hookedCamMgr) + ", AceController: " + (aceController != null));
+            sb.AppendLine("Weather motion provider bound: " + (weatherMotion != null));
             sb.AppendLine("Selected: " + IsAceCameraSelected(hookedCamMgr) + ", BaseFov: " + GetGameBaseFov().ToString("0.0", IC));
             sb.AppendLine(string.Format(IC, "Callbacks: fixed={0}, late={1}, nextIntercept={2}, prevSuppressed={3}",
                 fixedCallbacks, lateCallbacks, nextTargetDisabledByUs, prevTargetDisabledByUs));

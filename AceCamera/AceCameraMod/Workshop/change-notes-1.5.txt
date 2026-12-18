@@ -1,0 +1,7 @@
+AceCamera 1.5
+
+Start flights in Ace Camera and customize which views appear when cycling manually. In CAM, open View cycle & first person and mark Skip beside the views you want to leave out. Automatic game camera changes still work.
+
+Add optional first-person motion to the cockpit or individual aircraft cameras.
+
+F9 keeps the mod controls visible. Insert hides and restores the button and its open window.

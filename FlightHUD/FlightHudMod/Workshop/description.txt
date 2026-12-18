@@ -1,7 +1,11 @@
 [h1]Fly with the HUD, even in third person[/h1]
 Press [b]F9[/b] to hide the default SimplePlanes interface and keep the view shown above. Bank over a runway or swing the camera around your aircraft. The horizon and pitch ladder stay level with the world, and the minimap follows your aircraft as you look around.
 
-[b]v1.18[/b] adds a full-screen [b]World Map[/b] route planner with 3D waypoint guidance and gates, plus readout overlap clipping when the stock UI is hidden.
+[h2]New in 1.22 - Fly with WutheringWinds[/h2]
+Install [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899]WutheringWinds[/url] to see weather on the minimap and World Map. Use [b]Weather radar (WXR)[/b] to show storm cells and wind. Watch the countdown as you approach a cell and look for [b]IN CELL[/b] once inside. Depending on your weather settings, lightning can trigger warnings, distort the display and briefly knock out individual instruments.
+
+[h2]Keep aircraft labels from overlapping the HUD[/h2]
+In [b]HUD[/b], select [b]Third person[/b] or [b]First person[/b] and enable [b]Hide aircraft FT labels with HUD[/b]. This hides dynamic Funky Trees labels on your aircraft while the HUD is visible and restores them when it disappears. Static markings stay visible. This option is off by default and works without a weather mod.
 
 FlightHUD works on its own in [b]SimplePlanes 1[/b]. If you like a chase camera, try it with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838]AceCamera[/url].
 
@@ -9,8 +13,8 @@ FlightHUD works on its own in [b]SimplePlanes 1[/b]. If you like a chase camera,
 [list]
 [*]Click [b]HUD[/b] on the left edge to open settings. Drag the button to move it.
 [*]Set up [b]Third person[/b] and [b]First person[/b] separately. Try the full display outside and just the minimap in the cockpit.
-[*]Press [b]Numpad *[/b] to toggle FlightHUD or [b]Insert[/b] to toggle the menu button.
-[*]Want a clean screenshot? Turn on [i]Hide in screenshot mode / game menu[/i] for that view, then press F9.
+[*]Press [b]Numpad *[/b] to toggle FlightHUD or [b]Insert[/b] to show / hide the menu button and its open menu.
+[*]Want a clean screenshot? Turn on [i]Hide in screenshot mode / game menu[/i] for that view, then press F9. The mod buttons stay visible in F9, so press [b]Insert[/b] to hide them too.
 [/list]
 
 [h2]Read the display[/h2]

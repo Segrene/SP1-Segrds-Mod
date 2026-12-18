@@ -185,6 +185,7 @@ public partial class FlightHud
         DrawMapFrame(color);
         DrawRangeBar(color);
         if (cfg.MapAirports) DrawAirports();
+        if (cfg.MapWxr) DrawMapWeatherVectors();
         if (cfg.MapTraffic) DrawMapTraffic();
         DrawOwnship();
     }
@@ -198,13 +199,23 @@ public partial class FlightHud
         if (!mapMaterial.SetPass(0)) return;
         GL.PushMatrix();
         GL.LoadPixelMatrix(0f, W, 0f, H);
-        GL.Begin(GL.QUADS);
-        GL.Color(ready ? Color.white : (Color)TerrainChart.Ocean);
-        ChartCorner(new Vector2(-1, -1), ready);
-        ChartCorner(new Vector2(-1, 1), ready);
-        ChartCorner(new Vector2(1, 1), ready);
-        ChartCorner(new Vector2(1, -1), ready);
-        GL.End();
+        float mapGlitch = ExternalGlitchLevel;
+        if (mapGlitch > 0.01f)
+        {
+            DrawGlitchedMapTerrain(ready, mapGlitch);
+        }
+        else
+        {
+            GL.Begin(GL.QUADS);
+            GL.Color(ready ? Color.white : (Color)TerrainChart.Ocean);
+            ChartCorner(new Vector2(-1, -1), ready);
+            ChartCorner(new Vector2(-1, 1), ready);
+            ChartCorner(new Vector2(1, 1), ready);
+            ChartCorner(new Vector2(1, -1), ready);
+            GL.End();
+        }
+        if (cfg.MapWxr) DrawMapWeatherBackground();
+        if (mapGlitch > 0.01f) DrawMapDigitalGlitchOverlay(mapGlitch);
         Rect bar = RangeBar();
         mapMaterial.mainTexture = Texture2D.whiteTexture;
         if (mapMaterial.SetPass(0))

@@ -1,0 +1,7 @@
+FlightHUD 1.22
+
+WutheringWinds integration brings weather radar to the minimap and World Map, with wind, storm cells and a cell entry countdown. Lightning can trigger warnings, interference and temporary instrument outages.
+
+Enable Hide aircraft FT labels with HUD separately for first- and third-person views to hide dynamic aircraft labels automatically while the HUD is visible. The option is off by default and works independently of WutheringWinds.
+
+F9 keeps the mod controls visible. Insert hides and restores the button and its open window.

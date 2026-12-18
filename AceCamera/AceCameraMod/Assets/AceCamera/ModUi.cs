@@ -1,26 +1,4 @@
-// ModUi.cs - SimplePlanes 모드 공용 UI 코드 (ViewDistance, FlightHUD, RefModel, AceCamera 공용). Kit 1.4
-//
-// Kit 1.4: GameKeyboard.IsTyping·Apply(bool) 추가 (기존 Update/Release 동작은 그대로).
-//          독립 모드(ViewDistance, FlightHUD, RefModel)는 Kit 1.3 그대로 써도 된다.
-// Kit 1.3: SgModUi 의 모든 타입을 internal 로 바꿈 (동작 변경 없음). 다른 모드 DLL 참조 시 타입 충돌 방지.
-// Kit 1.2: ModWindow.Width 인스턴스 필드 추가 (기본값 Ui.WindowWidth = 340, 모드별 창 폭 조정 지원).
-// Kit 1.1: 메뉴 위 클릭이 겹친 NGUI 위젯(비행 중 표적 표시 등)으로 새던 문제 수정 (차단 콜라이더에 깊이 10000 UIWidget),
-//          메뉴 위 마우스 휠이 비행 카메라 줌으로 새던 문제 수정 (UIInfo.SetIsInteracting), 창 배경을 덜 투명하게.
-//
-// 들어 있는 것
-//   Ui           UI 크기, 메뉴 부품 (Toggle ■/□, Choice, Range, Fold, TextEntry, ColorEditor, ScaleRow, Footer)
-//   ModWindow    설정 창 틀 (제목 "이름 버전", 폭 340, 버튼 옆에 열기, 화면 안에 고정)
-//   ScreenButton 화면 버튼 (클릭 = 메뉴, 끌기 = 이동, 왼쪽 끝 모드 버튼 줄의 칸 번호, 꺼짐 = 회색)
-//   Toast        잠깐 뜨는 상태 메시지 (왼쪽 위, 모드마다 줄 번호)
-//   NguiBlocker  메뉴 아래의 게임 UI(NGUI)로 클릭이 새지 않게 막는 레이어 9 콜라이더
-//   GameUi       게임 상태 (비행/디자이너, 스크린샷 모드, 대화상자, 게임 메뉴, NGUI 입력칸)
-//   Keys         단축키 공통 판정 (수정키 없음, 글자 입력 중 아님), KeyCode 읽기
-//   GameKeyboard 메뉴 입력칸에 글자를 넣는 동안 게임 키보드 입력(Rewired)을 잠시 끈다 (숫자가 액티베이션 그룹을 켜지 않게)
-//   Cfg          cfg 읽기/쓰기 도우미 (key = value   # 설명), CfgWatcher (1초마다 파일 변경 확인)
-//
-// MonoBehaviour 가 아닌 일반 클래스만 둔다. 모든 타입이 internal 이라 모드마다 따로 된 어셈블리에 같은 이름이 있어도,
-// 한 모드가 다른 모드 DLL 을 참조해도 서로 부딪히지 않는다 (Kit 1.3).
-// 화면 글자는 게임 폰트 문제로 영어만 쓴다. C# 7.3 / Unity 2022.3.9f1.
+// ModUi.cs - shared internal UI helpers, Kit 1.6.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -36,7 +14,7 @@ namespace SgModUi
 
     internal static class Ui
     {
-        public const string KitVersion = "1.2";
+        public const string KitVersion = "1.6";
         public const float WindowWidth = 340f;
         public const float ButtonHeight = 26f;
         public const float LabelWidth = 80f;
@@ -270,8 +248,17 @@ namespace SgModUi
         public Rect Rect;
         public bool Open;
         bool placed;
+        bool reopenWithButton;        // Kit 1.6: Insert 로 버튼과 함께 숨긴 창 (다시 보이게 하면 연다)
         GUI.WindowFunction content;
         readonly GUI.WindowFunction backed;
+
+        // Kit 1.5 본문 스크롤 (BeginBody/EndBody 를 부르는 창만). 지난 Repaint 에서 잰 값으로 다음 Layout 의 모양을 정한다.
+        Vector2 bodyScroll;
+        float bodyContent = -1f;      // 본문 내용 높이
+        float bodyTop = -1f;          // 창 위쪽 끝에서 본문 시작까지 (제목 줄 + 맨 위 고정 줄)
+        float bodyLimit;              // 이번 프레임 본문 최대 높이
+        bool bodyScrolls;             // 이번 프레임에 스크롤로 감쌌는지 (Layout 에서 정하고 같은 프레임 동안 유지)
+        bool bodyUsed;
 
         public ModWindow(int id, string title)
         {
@@ -294,12 +281,28 @@ namespace SgModUi
             if (content != null) content(id);
         }
 
-        public void Toggle() { if (Open) Close(); else Open = true; }
+        public void Toggle() { if (Open) Close(); else { Open = true; reopenWithButton = false; } }
 
         public void Close()
         {
             Open = false;
+            reopenWithButton = false;
             GUIUtility.keyboardControl = 0;   // 입력칸 포커스가 남아 단축키가 막히지 않게
+        }
+
+        // Kit 1.6: 화면 버튼을 Insert(key_button)로 숨기거나 보일 때 부른다. 숨기면 열린 창도 닫고, 다시 보이면 그때 열려 있던 창을 연다.
+        // 숨긴 사이에 창을 직접 열거나 닫으면 그 상태를 따른다.
+        public void FollowButton(bool shown)
+        {
+            if (!shown)
+            {
+                if (Open) { Close(); reopenWithButton = true; }
+            }
+            else if (reopenWithButton)
+            {
+                reopenWithButton = false;
+                Open = true;
+            }
         }
 
         // 다음에 열 때 버튼 옆으로 다시 붙인다
@@ -323,11 +326,56 @@ namespace SgModUi
                 else { Rect.x = fallback.x; Rect.y = fallback.y; }
                 placed = true;
             }
+            if (Event.current.type == EventType.Layout) PlanBody(h);
             content = fn;
-            Rect = GUILayout.Window(Id, Rect, backed, Title, GUILayout.Width(winW));
+            // 본문이 스크롤될 때는 세로 막대 폭만큼 넓혀서 안쪽 줄 폭을 그대로 둔다
+            float barW = bodyScrolls ? GUI.skin.verticalScrollbar.fixedWidth + GUI.skin.verticalScrollbar.margin.horizontal : 0f;
+            Rect = GUILayout.Window(Id, Rect, backed, Title, GUILayout.Width(winW + barW));
+            // Kit 1.5: 창 전체를 화면 안에 둔다 (화면보다 길면 위쪽을 맞춘다)
             Rect.x = Mathf.Clamp(Rect.x, 0f, Mathf.Max(0f, w - Rect.width));
-            Rect.y = Mathf.Clamp(Rect.y, 0f, Mathf.Max(0f, h - Mathf.Min(Rect.height, 40f)));
+            Rect.y = Mathf.Clamp(Rect.y, 0f, Mathf.Max(0f, h - Rect.height));
             return Rect;
+        }
+
+        // ---- Kit 1.5 본문 스크롤. 창 함수에서 맨 위 고정 줄 다음에 BeginBody, 아래 버튼 줄(Ui.Footer) 앞에 EndBody 를 부른다.
+        //      본문이 화면에 다 들어가면 스크롤 없이 그대로 그리고, 넘치면 남는 높이만큼만 보이게 스크롤로 감싼다.
+        //      스크롤 여부와 높이는 Layout 때 정해 같은 프레임 동안 바꾸지 않는다 (IMGUI 컨트롤 순서가 이벤트마다 같아야 함).
+        void PlanBody(float h)
+        {
+            if (!bodyUsed) return;
+            float top = bodyTop >= 0f ? bodyTop : 120f;
+            float limit = Mathf.Max(120f, h - 8f - top - FooterReserve());
+            bool scrolls = bodyContent > limit + 1f;
+            // 모양이 바뀌면 GUILayout.Window 가 예전 높이를 붙잡지 않게 비운다 (내용에 맞춰 다시 잰다)
+            if (scrolls != bodyScrolls || (scrolls && Mathf.Abs(limit - bodyLimit) > 1f)) Rect.height = 10f;
+            bodyScrolls = scrolls;
+            bodyLimit = limit;
+        }
+
+        // 아래 버튼 줄(Space 6 + 버튼 한 줄)과 창 아래쪽 여백
+        static float FooterReserve()
+        {
+            GUIStyle b = GUI.skin.button, win = GUI.skin.window;
+            float row = b.CalcHeight(new GUIContent("Close"), 100f) + b.margin.top + b.margin.bottom;
+            return 6f + row + win.padding.bottom + win.border.bottom + 4f;
+        }
+
+        public void BeginBody()
+        {
+            bodyUsed = true;
+            if (bodyScrolls)
+                bodyScroll = GUILayout.BeginScrollView(bodyScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar,
+                    GUILayout.Height(bodyLimit));
+            GUILayout.BeginVertical();
+        }
+
+        public void EndBody()
+        {
+            GUILayout.EndVertical();
+            bool repaint = Event.current.type == EventType.Repaint;
+            if (repaint) bodyContent = GUILayoutUtility.GetLastRect().height;
+            if (bodyScrolls) GUILayout.EndScrollView();
+            if (repaint) bodyTop = GUILayoutUtility.GetLastRect().y;
         }
 
         // 창 함수 맨 끝에서 부른다: 제목 줄을 잡고 끌어 옮기기
@@ -344,7 +392,7 @@ namespace SgModUi
         public Vector2 Pos = new Vector2(-1f, -1f);   // 화면 비율 (0-1, 왼쪽 위 기준). x < 0 이면 칸 기본 위치
         public Rect Rect;                             // 마지막으로 그린 영역 (UI 크기 좌표)
         bool pressed, dragging;
-        Vector2 downMouse, lastMouse;
+        Vector2 downMouse, grabPos, dragPos;          // Kit 1.5: 누른 곳, 눌렀을 때 버튼 위치, 끄는 중인 버튼 위치 (UI 크기 좌표)
 
         public ScreenButton(int slot) { Slot = slot; }
 
@@ -356,26 +404,36 @@ namespace SgModUi
         public void ResetPosition() { Pos = new Vector2(-1f, -1f); }
 
         // GUI.matrix 를 UI 크기로 바꾼 상태에서 부른다. on = 모드가 켜짐 (꺼지면 회색), active = 메뉴가 열려 있음 (눌린 모양).
+        // 돌려주는 값: Clicked = 메뉴 열기/닫기, Moved = 끌어서 놓음 (Pos 에 새 위치, 호출하는 쪽이 cfg 에 저장).
+        // Kit 1.5: 끄는 동안의 위치는 버튼이 직접 들고 있어서, 호출하는 쪽이 매 이벤트마다 Pos 를 cfg 값으로 다시 넣어도 된다.
         public int Draw(string label, bool on, bool active, float w, float h)
         {
             var style = GUI.skin.button;
             var content = new GUIContent(label);
             float bw = Mathf.Max(56f, style.CalcSize(content).x + 12f), bh = Ui.ButtonHeight;
-            Vector2 p = Pos.x >= 0f ? new Vector2(Pos.x * w, Pos.y * h) : SlotPosition(Slot, w, h);
+            Vector2 p = dragging ? dragPos : Pos.x >= 0f ? new Vector2(Pos.x * w, Pos.y * h) : SlotPosition(Slot, w, h);
             var r = new Rect(Mathf.Clamp(p.x, 0f, Mathf.Max(0f, w - bw)), Mathf.Clamp(p.y, 0f, Mathf.Max(0f, h - bh)), bw, bh);
             Rect = r;
             int result = None;
 
             int id = GUIUtility.GetControlID(FocusType.Passive);
             Event e = Event.current;
-            switch (e.GetTypeForControl(id))
+            EventType type = e.GetTypeForControl(id);
+            // 놓는 순간이 창 밖 등에서 사라져 다른 컨트롤이 잡았으면 끌기를 끝낸다 (끈 위치는 그대로 저장)
+            if ((pressed || dragging) && GUIUtility.hotControl != id)
+            {
+                if (dragging) { Pos = Fraction(r, w, h); result = Moved; }
+                pressed = dragging = false;
+            }
+            switch (type)
             {
                 case EventType.MouseDown:
                     if (e.button == 0 && r.Contains(e.mousePosition))
                     {
                         GUIUtility.hotControl = id;
                         pressed = true; dragging = false;
-                        downMouse = lastMouse = e.mousePosition;
+                        downMouse = e.mousePosition;
+                        grabPos = dragPos = r.position;
                         e.Use();
                     }
                     break;
@@ -385,10 +443,12 @@ namespace SgModUi
                         if (!dragging && (e.mousePosition - downMouse).magnitude > 5f) dragging = true;
                         if (dragging)
                         {
-                            Vector2 d = e.mousePosition - lastMouse;
-                            Pos = new Vector2(Mathf.Clamp01((r.x + d.x) / w), Mathf.Clamp01((r.y + d.y) / h));
+                            Vector2 q = grabPos + (e.mousePosition - downMouse);
+                            dragPos = new Vector2(Mathf.Clamp(q.x, 0f, Mathf.Max(0f, w - bw)), Mathf.Clamp(q.y, 0f, Mathf.Max(0f, h - bh)));
+                            r.position = dragPos;
+                            Rect = r;
+                            Pos = Fraction(r, w, h);
                         }
-                        lastMouse = e.mousePosition;
                         e.Use();
                     }
                     break;
@@ -396,6 +456,7 @@ namespace SgModUi
                     if (GUIUtility.hotControl == id)
                     {
                         GUIUtility.hotControl = 0;
+                        if (dragging) Pos = Fraction(r, w, h);
                         result = dragging ? Moved : Clicked;
                         pressed = dragging = false;
                         e.Use();
@@ -409,6 +470,11 @@ namespace SgModUi
                     break;
             }
             return result;
+        }
+
+        static Vector2 Fraction(Rect r, float w, float h)
+        {
+            return new Vector2(Mathf.Clamp01(r.x / Mathf.Max(1f, w)), Mathf.Clamp01(r.y / Mathf.Max(1f, h)));
         }
     }
 
@@ -736,8 +802,9 @@ namespace SgModUi
             if (mSetInteracting == null) Debug.Log("[SgModUi] Game.UIInfo.SetIsInteracting not found; mouse wheel over menus may zoom the camera");
         }
 
-        // 모드 버튼·메뉴를 숨겨야 할 때 (모든 모드 공통 규칙)
-        public static bool HideModUi { get { return ScreenshotMode || DialogOpen; } }
+        // 모드 버튼·메뉴를 숨겨야 할 때 (모든 모드 공통 규칙). Kit 1.6: 게임 대화상자가 떠 있을 때만.
+        // F9 스크린샷 모드에서는 숨기지 않는다 (버튼·창은 Insert 로 숨긴다). F9 를 따를 것은 ScreenshotMode 를 직접 본다.
+        public static bool HideModUi { get { return DialogOpen; } }
 
         // 비행 중 왼쪽 Menu 패널이나 설정 패널이 열려 있음
         public static bool MenuOpen
@@ -768,7 +835,7 @@ namespace SgModUi
 
     // ------------------------------------------------------------------ 단축키
 
-    // 규칙: 게임이 안 쓰는 키를, 수정키가 하나도 안 눌렸을 때만,
+    // 규칙 (manual/SimplePlanes_키보드_매핑.md): 게임이 안 쓰는 키를, 수정키가 하나도 안 눌렸을 때만,
     // 글자 입력 중(모드 메뉴 입력칸, 게임 입력칸)이 아닐 때만, 대화상자가 없을 때만 받는다. cfg 에서 KeyCode 이름 또는 None.
     internal static class Keys
     {
@@ -818,7 +885,6 @@ namespace SgModUi
 
     // 모드 메뉴 입력칸에 글자를 넣는 동안 게임(Rewired) 키보드 입력을 끈다. 그러지 않으면 숫자가 액티베이션 그룹 등을 같이 켠다.
     // Ui.TextEntry 가 MarkTyping 을 부르고, 모드의 Update 에서 Update() 를 부른다. 2 프레임 동안 표시가 없으면 다시 켠다.
-    // 여러 창이 함께 떠 있는 경우 IsTyping 상태를 외부에서 집계해 Apply(bool) 로 일괄 적용할 수 있다 (Kit 1.4).
     internal static class GameKeyboard
     {
         static int typingFrame = -100;

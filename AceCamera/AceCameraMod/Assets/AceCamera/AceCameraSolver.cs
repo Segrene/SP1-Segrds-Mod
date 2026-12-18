@@ -357,6 +357,18 @@ public class AceCameraSolver
 
     // ---------------- Math Helpers (internal for unit tests) ----------------
 
+    // Apply once to a freshly solved pose, never to the previous frame or look input.
+    public static Quaternion ApplyExternalMotion(Quaternion pose, Vector3 degrees, float padlock,
+        bool looking, bool levelHorizon)
+    {
+        degrees.x = Mathf.Clamp(Sanitize(degrees.x, 0f), -3f, 3f);
+        degrees.y = Mathf.Clamp(Sanitize(degrees.y, 0f), -3f, 3f);
+        degrees.z = levelHorizon ? 0f : Mathf.Clamp(Sanitize(degrees.z, 0f), -4f, 4f);
+        if (degrees.sqrMagnitude < 1e-9f) return pose;
+        float gain = Mathf.Lerp(1f, 0.22f, Mathf.Clamp01(padlock)) * (looking ? 0.45f : 1f);
+        return pose * Quaternion.Euler(degrees * gain);
+    }
+
     public static float ExpAlpha(float rate, float dt)
     {
         if (dt <= 0f || rate <= 0f) return 0f;

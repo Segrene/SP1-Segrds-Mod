@@ -20,10 +20,10 @@
 //
 // 메뉴: 왼쪽 끝 모드 버튼 줄 0번 칸의 "VD 100%" 버튼(끌어서 이동). 메인 메뉴·디자이너·비행 어디서나 같은 버튼을 쓴다 (디자이너 툴바 버튼은 두지 않음).
 //   버튼·창·메시지는 공용 UI 코드(ModUi.cs, 원본 project-files/mod-ui)로 그린다. 규칙: mod-ui/모드_UI_통일안.md
-//   스크린샷 모드(F9)·게임 대화상자에서는 숨기고, 창·버튼 아래의 게임 UI 로는 클릭이 새지 않게 막는다.
+//   F9 스크린샷 모드에서도 보이고 Insert 로만 숨긴다 (게임 대화상자가 떠 있을 때만 잠깐 숨김, 1.11 / Kit 1.6). 창·버튼 아래의 게임 UI 로는 클릭이 새지 않게 막는다.
 //
 // 단축키 (수정키 없이, 글자 입력 중이 아닐 때만. cfg 의 key_button 으로 바꿀 수 있음):
-//   Insert   화면 버튼 숨기기/보이기 (모든 모드 공통 키)
+//   Insert   화면 버튼과 열린 창 숨기기/보이기 (모든 모드 공통 키)
 // SimplePlanes 는 Ctrl+Shift 를 눌러도 그 키의 원래 동작(B = 스로틀 0 등)을 실행하고, 왼쪽 Ctrl/Shift 는 스로틀이다.
 // 그래서 비행·디자이너 어디서도 안 쓰는 키를, 수정키가 하나도 안 눌렸을 때만 받는다. 키 목록: manual/SimplePlanes_키보드_매핑.md
 //
@@ -68,7 +68,7 @@ public class ViewDistance : MonoBehaviour
     KeyCode keyButton = KeyCode.Insert;
     float uiScale = 0f;           // 설정 창 크기. 0 = 자동 (화면 높이 / 1080, 4K 면 2배)
 
-    const string Version = "1.10";
+    public const string Version = "1.11";
     const float MinPercent = ViewDistanceMath.MinPercent;
     const float MaxPercent = ViewDistanceMath.MaxPercent;
 
@@ -895,7 +895,7 @@ public class ViewDistance : MonoBehaviour
 
         // 창 포커스가 없거나 수정키가 눌려 있거나 글자 입력 중이면 무시 (공용 규칙: Keys.Blocked)
         if (!Application.isFocused || Keys.Blocked()) return;
-        if (Keys.Pressed(keyButton)) { showButton = !showButton; Show(showButton ? "screen button on" : "screen button off (" + Keys.Label(keyButton) + " to show)"); SaveSoon(); }
+        if (Keys.Pressed(keyButton)) { showButton = !showButton; win.FollowButton(showButton); Show(showButton ? "screen button on" : "screen button off (" + Keys.Label(keyButton) + " to show)"); SaveSoon(); }
     }
 
     void Cleanup()
@@ -947,7 +947,7 @@ public class ViewDistance : MonoBehaviour
         float s = UiScale();
         drawnScale = s;
         drawnWin = drawnBtn = new Rect();
-        if (GameUi.HideModUi) return;   // 스크린샷 모드·게임 대화상자
+        if (GameUi.HideModUi) return;   // 게임 대화상자만 (Kit 1.6: F9 에서는 숨기지 않고, Insert 로 숨긴다)
 
         if (showHud) toast.Draw(s);
 
@@ -1070,7 +1070,7 @@ public class ViewDistance : MonoBehaviour
             if (Ui.Toggle(ref showButton, "Screen button (drag to move)")) SaveSoon();
             if (Ui.Toggle(ref showHud, "Status messages")) SaveSoon();
             if (GUILayout.Button("Reset button position")) { btn.ResetPosition(); SaveSoon(); }
-            GUILayout.Label("Key: " + Keys.Label(keyButton) + " hide/show mod buttons");
+            GUILayout.Label("Key: " + Keys.Label(keyButton) + " hide/show mod buttons and menus");
             GUILayout.Label(InfoText());
             if (GUILayout.Button("Dump info")) DumpInfo();
         }

@@ -57,7 +57,7 @@ using SgModUi;
 
 public partial class FlightHud : MonoBehaviour
 {
-    public const string Version = "1.18";
+    public const string Version = "1.22";
 
     // ---------------- 설정값 (flighthud.cfg) ----------------
     class Settings
@@ -65,6 +65,7 @@ public partial class FlightHud : MonoBehaviour
         public bool Visible = true;
         public Settings Copy() { return (Settings)MemberwiseClone(); }
         public bool HideWithUi = false;
+        public bool HideFtLabels;
         public bool KeepMarkers = true;
         public bool Incoming = true;
         public int Units = 0;                 // 0 game, 1 metric, 2 aviation
@@ -72,7 +73,7 @@ public partial class FlightHud : MonoBehaviour
         public bool SpeedColumn = true, AltColumn = true, HeadingTape = true;
         public bool Fuel = true, Throttle = true, ActivationGroups = true;
         public bool WeaponPanel = true, LockCircle = true;
-        public bool Minimap = true, MapHeadingUp = true, MapAirports = true, MapTraffic = true;
+        public bool Minimap = true, MapHeadingUp = true, MapAirports = true, MapTraffic = true, MapWxr = true;
         public float MapRange = 10f, MapSize = 1f;
         public bool HideWideCircles = false;
         public float CircleCutoff = 90f;
@@ -120,6 +121,7 @@ public partial class FlightHud : MonoBehaviour
     readonly Toast toast = new Toast("FlightHUD", 1);   // 메시지 1번 줄
     CfgWatcher watcher;
     FlightHudGui hudGui;
+    FtLabelMask labelMask;
 
     // ---------------- 수명 ----------------
 
@@ -157,6 +159,7 @@ public partial class FlightHud : MonoBehaviour
 
     void OnDisable()
     {
+        labelMask?.Reset();
         Camera.onPreCull -= OnCamPreCull;
         Camera.onPostRender -= OnCamPostRender;
         UnsubscribePlannerEvents();
@@ -164,6 +167,8 @@ public partial class FlightHud : MonoBehaviour
         routePass = null;
         ResetPlanner();
         ClearMap();
+        DisposeWeatherResources();
+        DisposeGlitchResources();
         if (markerMaterial != null) Destroy(markerMaterial);
         stockMarkers = null;
         incomingMarkers = null;
@@ -179,6 +184,8 @@ public partial class FlightHud : MonoBehaviour
         GameKeyboard.Release();
         if (matTop != null) Destroy(matTop);
         if (matDepth != null) Destroy(matDepth);
+        DisposeWeatherResources();
+        DisposeGlitchResources();
         if (hudGui != null) Destroy(hudGui);
         instance = null;
     }
@@ -297,6 +304,7 @@ public partial class FlightHud : MonoBehaviour
         switch (k)
         {
             case "visible": s.Visible = B(v); break;
+            case "hideftlabels": s.HideFtLabels = B(v); break;
             case "hidewithui": s.HideWithUi = B(v); break;
             case "keepmarkers": s.KeepMarkers = B(v); break;
             case "incoming": s.Incoming = B(v); break;
@@ -319,6 +327,7 @@ public partial class FlightHud : MonoBehaviour
             case "mapheadingup": s.MapHeadingUp = B(v); break;
             case "mapairports": s.MapAirports = B(v); break;
             case "maptraffic": s.MapTraffic = B(v); break;
+            case "mapwxr": s.MapWxr = B(v); break;
             case "maprange": s.MapRange = MapRanges[RangeIndex(F(v))]; break;
             case "mapsize": s.MapSize = Mathf.Clamp(F(v), 0.6f, 1.5f); break;
             case "lockcircle": s.LockCircle = B(v); break;
@@ -340,7 +349,7 @@ public partial class FlightHud : MonoBehaviour
             case "outline": s.Outline = B(v); break;
             case "warnstall": s.WarnStall = B(v); break;
             case "stallaoa": s.StallAoa = Mathf.Clamp(F(v), 5f, 60f); break;
-            case "stallspeed": s.StallSpeed = Mathf.Max(0f, F(v)); break;
+            case "stallspeed": s.StallSpeed = Mathf.Clamp(F(v), 0f, 120f); break;
             case "warnground": s.WarnGround = B(v); break;
             case "groundtime": s.GroundTime = Mathf.Clamp(F(v), 1f, 20f); break;
 
@@ -377,6 +386,7 @@ public partial class FlightHud : MonoBehaviour
         sb.AppendLine();
         sb.AppendLine("[" + name + "]");
         sb.AppendLine("visible = " + Bs(s.Visible));
+        sb.AppendLine("hideftlabels = " + Bs(s.HideFtLabels) + "   # hide dynamic player aircraft labels while this HUD is visible");
         sb.AppendLine("hidewithui = " + Bs(s.HideWithUi) + "   # hide in screenshot mode, while a game dialog is open, or while the game menu / settings panel is open");
         sb.AppendLine("keepmarkers = " + Bs(s.KeepMarkers) + "   # keep stock markers, gun lead and WARNING / LOCKED when the game UI is hidden");
         sb.AppendLine("incoming = " + Bs(s.Incoming) + "   # show incoming missile markers");
@@ -398,6 +408,7 @@ public partial class FlightHud : MonoBehaviour
         sb.AppendLine("mapsize = " + s.MapSize.ToString(IC) + "   # 0.6 to 1.5");
         sb.AppendLine("mapairports = " + Bs(s.MapAirports));
         sb.AppendLine("maptraffic = " + Bs(s.MapTraffic));
+        sb.AppendLine("mapwxr = " + Bs(s.MapWxr) + "   # weather radar overlay (storm cells & wind flow from weather mods)");
         sb.AppendLine("lockcircle = " + Bs(s.LockCircle) + "   # add a circle when the game is not drawing one");
         sb.AppendLine("hidewidecircles = " + Bs(s.HideWideCircles) + "   # hide FlightHUD circles at or above circlecutoff");
         sb.AppendLine("circlecutoff = " + s.CircleCutoff.ToString(IC) + "   # degrees, 1 to 180 inclusive");
@@ -714,6 +725,10 @@ public partial class FlightHud : MonoBehaviour
                 common.ShowButton = !common.ShowButton;
                 Show(common.ShowButton ? "screen button on" : "screen button off (" + Keys.Label(common.KeyButton) + " to show)");
                 MarkDirty();
+                // Insert 는 열린 메뉴도 버튼과 같이 숨기고, 다시 누르면 다시 연다 (Kit 1.6)
+                bool wasOpen = win.Open;
+                win.FollowButton(common.ShowButton);
+                if (wasOpen && !win.Open) FlushSave();
             }
         }
         ReadFlightData();
@@ -722,6 +737,8 @@ public partial class FlightHud : MonoBehaviour
         int view = cockpitView ? 1 : 0;
         if (view != tabView) { tabView = view; menuTab = view; }
         UpdateUnits();
+        UpdateExternalGlitch();
+        UpdateExternalWeather();
         if (haveData) UpdateWarnings();
         UpdateMap();
         UpdatePlanner();
@@ -750,13 +767,14 @@ public partial class FlightHud : MonoBehaviour
     void ReadFlightData()
     {
         haveData = false;
-        if (!InLevel()) { ac = null; cockpitT = null; incomingMarkers = null; lastTas = -1f; return; }
+        if (!InLevel()) { ClearExternalGlitch(); ClearExternalWeatherRadar(); ac = null; cockpitT = null; incomingMarkers = null; lastTas = -1f; return; }
         if (!Alive(ac) || Time.realtimeSinceStartup >= nextFind)
         {
             nextFind = Time.realtimeSinceStartup + 0.5f;
             var a = FindAircraft();
             if (!ReferenceEquals(a, ac))
             {
+                ClearExternalGlitch();
                 route.Restart();
                 ac = a;
                 lastTas = -1f;
@@ -967,6 +985,7 @@ public partial class FlightHud : MonoBehaviour
 
     void OnCamPreCull(Camera c)
     {
+        if (c == mainCam || c == planeCam) labelMask?.Begin(c);
         if (!worldOpen && c != null && c == mainCam && builtFrame != Time.frameCount) BuildFrame();
     }
 
@@ -974,6 +993,7 @@ public partial class FlightHud : MonoBehaviour
     // 기체가 두 카메라 경계에 걸치면 뒤쪽 선은 먼저, 앞쪽 선은 가까운 카메라에서 마지막에 그린다.
     void OnCamPostRender(Camera c)
     {
+        labelMask?.End(c);
         if (worldOpen || builtFrame != Time.frameCount || farDrawnFrame == Time.frameCount || farSegs.Count == 0) return;
         Camera target = mainCam;
         if (PlaneCamUsable && (depthD < planeCam.farClipPlane ||
@@ -1049,20 +1069,24 @@ public partial class FlightHud : MonoBehaviour
         }
 
         Color c = cfg.Color;
-        if (cfg.Ladder) BuildHorizonAndLadder(c);
-        if (cfg.Boresight) BuildBoresight(c);
-        if (cfg.Fpm) BuildFpm(c);
-        if (cfg.SpeedColumn) BuildSpeedColumn(c);
+        int available = (cfg.Ladder ? 1 : 0) | (cfg.Boresight ? 2 : 0) | (cfg.Fpm ? 4 : 0)
+            | (cfg.SpeedColumn ? 8 : 0) | (cfg.AltColumn ? 16 : 0) | (cfg.HeadingTape ? 32 : 0);
+        int live = available & ~(outageFrame == Time.frameCount ? InstrumentOutage(available, outageSeed, outageAge) : 0);
+        if ((live & 1) != 0) BuildHorizonAndLadder(c);
+        if ((live & 2) != 0) BuildBoresight(c);
+        if ((live & 4) != 0) BuildFpm(c);
+        if ((live & 8) != 0) BuildSpeedColumn(c);
         if (cfg.Fuel || cfg.Throttle || cfg.ActivationGroups) BuildAircraftStatus(c);
-        if (cfg.AltColumn) BuildAltColumn(c);
-        if (cfg.HeadingTape) BuildHeadingTape(c);
+        if ((live & 16) != 0) BuildAltColumn(c);
+        if ((live & 32) != 0) BuildHeadingTape(c);
         if (cfg.WeaponPanel || cfg.LockCircle) BuildWeapons(c);
-        BuildWarnings();
         ClipInstruments();
         ClipFixedReadouts();
         if (cfg.Minimap) BuildMap(c);
         if (cfg.Incoming) DrawIncoming();
         BuildRoute();
+        ApplyExternalGlitch();
+        BuildWarnings();
     }
 
     // Sample route lines against aircraft colliders for external-view occlusion.
@@ -1265,13 +1289,19 @@ public partial class FlightHud : MonoBehaviour
                 Quad(s.A, s.B, s.W + 2f * o, new Color(0f, 0f, 0f, s.CA.a * 0.55f), new Color(0f, 0f, 0f, s.CB.a * 0.55f));
             }
         }
+        bool glitchColor = linear && ExternalGlitchLevel > 0.01f;
         for (int i = 0; i < list.Count; i++)
         {
             var s = list[i];
             Color a = s.CA, b = s.CB;
             if (linear)
             {
-                a = b = linearHud;
+                if (glitchColor)
+                {
+                    a = s.CA.linear;
+                    b = s.CB.linear;
+                }
+                else a = b = linearHud;
                 a.a = s.CA.a;
                 b.a = s.CB.a;
             }
@@ -1687,19 +1717,71 @@ public partial class FlightHud : MonoBehaviour
 
     // ---- 경고 ----
 
+    // Weather advisories are refreshed each frame, independently of CRT interference.
+    static int outageFrame = -1, outageSeed;
+    static float outageAge;
+
+    public static void SetInstrumentOutage(int seed, float seconds)
+    {
+        outageFrame = Time.frameCount;
+        outageSeed = seed;
+        outageAge = seconds;
+    }
+
+    // A single selection per strike. The second channel recovers first.
+    public static int InstrumentOutage(int available, int seed, float age)
+    {
+        if (!(age >= 0f && age < 3.2f)) return 0;
+        int start = (int)((uint)seed % 6u);
+        int selected = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            int channel = 1 << ((i + start) % 6);
+            if ((available & channel) == 0) continue;
+            if (selected != 0) return selected | channel;
+            selected = channel;
+            if ((seed & 8) == 0 || age >= 1.8f) break;
+        }
+        return selected;
+    }
+
+    static int lightningPhase, lightningFrame = -1, lightningDrawnFrame = -1;
+    public static void SetLightningAlert(int phase)
+    {
+        lightningPhase = phase;
+        lightningFrame = Time.frameCount;
+    }
+
+    public static bool IsLightningAlertHandled
+    {
+        get { return lightningDrawnFrame == Time.frameCount; }
+    }
+
     void BuildWarnings()
     {
-        if (!pullUp && !stall) return;
+        int phase = lightningFrame == Time.frameCount ? lightningPhase : 0;
+        if (phase != 0) lightningDrawnFrame = Time.frameCount;
+        if (!pullUp && !stall && phase == 0) return;
+        // Keep short weather warnings visible on the first frame.
         bool on = Mathf.Repeat(Time.realtimeSinceStartup, 0.5f) < 0.35f;
-        if (!on) return;
         float cx = W * 0.5f, y = H * cfg.TapeY + 80f * S;
         int big = Mathf.RoundToInt(30f * S);
         if (pullUp)
         {
-            Label(G(cx, y), "PULL UP", big, TextAnchor.MiddleCenter, cfg.PullColor, false);
+            if (on) Label(G(cx, y), "PULL UP", big, TextAnchor.MiddleCenter, cfg.PullColor, false);
             y += 40f * S;
         }
-        if (stall) Label(G(cx, y), "STALL", big, TextAnchor.MiddleCenter, cfg.StallColor, false);
+        if (stall)
+        {
+            if (on) Label(G(cx, y), "STALL", big, TextAnchor.MiddleCenter, cfg.StallColor, false);
+            y += 40f * S;
+        }
+        if (phase != 0)
+        {
+            Color ink = phase == 1 ? cfg.StallColor : cfg.PullColor;
+            if (!on) ink.a *= 0.65f;
+            Label(G(cx, y), phase == 1 ? "STATIC CHARGE" : "LIGHTNING STRIKE", big, TextAnchor.MiddleCenter, ink, false);
+        }
     }
 
     // ---------------- HUD 버튼 + 메뉴 (RefModel 메뉴와 같은 형식) ----------------
@@ -1755,8 +1837,8 @@ public partial class FlightHud : MonoBehaviour
             DrawPlanner();
             return;
         }
-        // 공용 규칙: 버튼·메뉴는 메인 메뉴·디자이너·비행 어디서나 보이고, 스크린샷 모드·게임 대화상자에서만 숨긴다
-        // (HUD 자체는 비행 중에만, hidewithui 설정을 따름)
+        // 공용 규칙 (Kit 1.6): 버튼·메뉴는 메인 메뉴·디자이너·비행 어디서나, F9 스크린샷 모드에서도 보인다.
+        // Insert(key_button)로만 숨기고, 게임 대화상자가 떠 있을 때만 잠깐 숨긴다 (HUD 자체는 비행 중에만, hidewithui 설정을 따름)
         if (GameUi.HideModUi) return;
         DrawMenuGUI();
         toast.Draw(s);
@@ -1773,7 +1855,11 @@ public partial class FlightHud : MonoBehaviour
             int r = btn.Draw("HUD", common.HudOn, win.Open, w, h);
             common.ButtonPos = btn.Pos;   // 끄는 동안 위치가 바뀐다
             if (r == ScreenButton.Clicked) ToggleMenu();
-            else if (r == ScreenButton.Moved) MarkDirty();
+            else if (r == ScreenButton.Moved)
+            {
+                if (!win.Open) win.Unplace();   // 다음에 열 때 옮긴 버튼 옆에 붙인다
+                MarkDirty();
+            }
             buttonRect = btn.Rect;
         }
         if (shrinkMenu && Event.current.type == EventType.Layout) { shrinkMenu = false; win.Rect.height = 10f; }
@@ -1799,6 +1885,7 @@ public partial class FlightHud : MonoBehaviour
         }
         var s = MenuProfile;
         s.Visible = Toggle(s.Visible, menuTab == 1 ? "Show HUD in first-person view" : "Show HUD in third-person view");
+        s.HideFtLabels = Toggle(s.HideFtLabels, "Hide aircraft FT labels with HUD");
         s.HideWithUi = Toggle(s.HideWithUi, "Hide in screenshot mode / game menu");
         s.DrawBehind = Toggle(s.DrawBehind, "Lines behind the aircraft (off = on top)");
         int units = s.Units;
@@ -1809,6 +1896,9 @@ public partial class FlightHud : MonoBehaviour
         UnitsFor(s.Units, out mSpdF, out mSpdU, out mAltF, out mAltU);
         VsUnits(mAltF, mAltU, out mVsF, out mVsU, out mVsWhole);
         GUILayout.Label("  " + mSpdU + ", " + mAltU + ", " + mVsU);
+
+        // 창이 화면보다 길어지면 구역들만 스크롤한다 (위 고정 줄과 아래 버튼 줄은 그대로, Kit 1.5)
+        win.BeginBody();
 
         if (Ui.Fold(ref foldElements, "Elements"))
         {
@@ -1844,6 +1934,7 @@ public partial class FlightHud : MonoBehaviour
             s.MapSize = MenuRange("Map size", s.MapSize, 0.6f, 1.5f, 0.05f, (s.MapSize * 100f).ToString("0", IC) + "%");
             s.MapAirports = Toggle(s.MapAirports, "Runway locations");
             s.MapTraffic = Toggle(s.MapTraffic, "Game markers");
+            s.MapWxr = Toggle(s.MapWxr, "Weather radar (WXR)");
         }
 
         if (Ui.Fold(ref foldFade, "Center fade / game UI"))
@@ -1869,24 +1960,26 @@ public partial class FlightHud : MonoBehaviour
         if (Ui.Fold(ref foldWarn, "Warnings"))
         {
             s.WarnStall = Toggle(s.WarnStall, "STALL");
-            s.StallAoa = MenuRange("AoA limit", s.StallAoa, 5f, 45f, 1f, s.StallAoa.ToString("0", IC) + "°");
+            s.StallAoa = MenuRange("AoA limit", s.StallAoa, 5f, 60f, 1f, s.StallAoa.ToString("0", IC) + "°");
             float minSpd = s.StallSpeed * mSpdF;
             float maxSpd = 120f * mSpdF;
             float stepSpd = mSpdF >= 3f ? 5f : 1f;
             float ns = MenuRange("Min speed", minSpd, 0f, maxSpd, stepSpd, minSpd <= 0f ? "off" : minSpd.ToString("0", IC) + " " + mSpdU);
             if (ns != minSpd) s.StallSpeed = ns / mSpdF;
             s.WarnGround = Toggle(s.WarnGround, "PULL UP (terrain / sea ahead)");
-            s.GroundTime = MenuRange("Warn time", s.GroundTime, 2f, 15f, 0.5f, s.GroundTime.ToString("0.0", IC) + " s");
+            s.GroundTime = MenuRange("Warn time", s.GroundTime, 1f, 20f, 0.5f, s.GroundTime.ToString("0.0", IC) + " s");
         }
 
         if (Ui.Fold(ref foldAdvanced, "Advanced (all views)"))
         {
             if (Ui.ScaleRow(ref common.UiScale)) MarkDirty();
             common.ShowButton = Toggle(common.ShowButton, "Screen button (drag to move)");
-            if (GUILayout.Button("Reset button position")) { common.ButtonPos = new Vector2(-1f, -1f); MarkDirty(); }
-            GUILayout.Label("Keys: " + Keys.Label(common.KeyHud) + " HUD on/off, " + Keys.Label(common.KeyButton) + " hide/show mod buttons"
+            if (GUILayout.Button("Reset button position")) { common.ButtonPos = new Vector2(-1f, -1f); win.Unplace(); MarkDirty(); }
+            GUILayout.Label("Keys: " + Keys.Label(common.KeyHud) + " HUD on/off, " + Keys.Label(common.KeyButton) + " hide/show mod buttons and menus"
                 + (common.KeyMenu != KeyCode.None ? ", " + Keys.Label(common.KeyMenu) + " menu" : ""));
         }
+
+        win.EndBody();
 
         switch (Ui.Footer(true, true))
         {
@@ -1946,6 +2039,13 @@ public partial class FlightHud : MonoBehaviour
 
     void LateUpdate()
     {
+        if (cfg.HideFtLabels && !worldOpen && mainCam != null && HudVisible() && InFlight())
+        {
+            if (labelMask == null) labelMask = new FtLabelMask();
+            var current = FindAircraft();
+            labelMask.Prepare(ReferenceEquals(ac, current) ? ac as Component : null, cockpitT, int.MaxValue, 0);
+        }
+        else labelMask?.Reset();
         blocker.Set(0, menuOpenRect.width > 0f, menuOpenRect, drawnScale);
         blocker.Set(1, buttonRect.width > 0f, buttonRect, drawnScale);
         blocker.Set(2, mapVisible && MapButtonsActive(), RangeBar(), 1f);

@@ -16,9 +16,9 @@ public static class AceCameraBatch
     const string ObjectName = "AceCamera";
     const string ModName = "AceCamera";
     const string ModAuthor = "Segrene";
-    const string ModDescription = "Ace Combat 8 style third-person flight camera with customizable profile dropdown (add/rename/remove + Rigid, Dynamic, Velocity presets), optional horizon leveling, auto-recenter, 0-180 deg AoA blending, speed/G dynamic FOV, and Target Hold padlock.";
+    const string ModDescription = "Start flights in Ace Camera and customize manual view cycling. Includes optional first-person motion, chase profiles, horizon leveling, auto-recenter, speed/G dynamic FOV and Target Hold padlock.";
     const int ModVersionMajor = 1;
-    const int ModVersionMinor = 3;
+    const int ModVersionMinor = 5;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     const string WorkshopTitle = "AceCamera";
@@ -95,7 +95,12 @@ public static class AceCameraBatch
     {
         string outDir = Path.GetFullPath("Build");
         Directory.CreateDirectory(outDir);
-        BuildAndSave("Windows", new[] { BuildTarget.StandaloneWindows64 }, outDir, null);
+        // Optional local multi-platform bundle, without Workshop metadata or installation.
+        bool includeMac = Array.IndexOf(Environment.GetCommandLineArgs(), "-includeMac") >= 0;
+        var targets = includeMac
+            ? new[] { BuildTarget.StandaloneWindows64, BuildTarget.StandaloneOSX }
+            : new[] { BuildTarget.StandaloneWindows64 };
+        BuildAndSave("Windows", targets, outDir, null);
     }
 
     public static void BuildWorkshopMod()

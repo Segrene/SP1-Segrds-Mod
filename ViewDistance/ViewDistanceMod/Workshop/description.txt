@@ -1,6 +1,9 @@
 [h1]View Distance[/h1]
 Set how far you can see in SimplePlanes as a percentage. 100% is the game default; 200% doubles it, 500% loads islands across the archipelago cleanly, and 1000% reaches hundreds of kilometres away.
 
+[b]1.11 - ModUI update[/b]
+F9 leaves the View Distance button and window visible. Press Insert to hide both and press it again to restore them. Your view distance settings stay the same.
+
 [h2]What it changes[/h2]
 [list]
 [*][b]Island / terrain load distance[/b] - the game normally unloads islands 45 km away. Scaled by the same % (terrain tiles are never shrunk below 100%, and short proximity ranges respect a safe unload floor).
@@ -13,9 +16,9 @@ Set how far you can see in SimplePlanes as a percentage. 100% is the game defaul
 [h2]How to use[/h2]
 [list]
 [*][b]On-screen "VD" button[/b] (left edge) - opens the settings window (slider 10% - 10000%, presets, exact value, fog controls, per-feature toggles; UI size under Advanced). Drag the button to move it. It is shown in the main menu, the designer and in flight.
-[*][b]Insert[/b] - show / hide the on-screen button (shared with FlightHUD and AceCamera; can be changed in the cfg via [i]key_button[/i]). Only reacts when the game window is focused, no Ctrl/Shift/Alt is held, and you are not typing.
+[*][b]Insert[/b] - show / hide the on-screen button and its open window (shared with FlightHUD and AceCamera; can be changed in the cfg via [i]key_button[/i]). Only reacts when the game window is focused, no Ctrl/Shift/Alt is held, and you are not typing.
 [/list]
-The button and window hide in screenshot mode (F9) and while a game dialog is open, and clicks on them do not reach the game UI underneath.
+The controls hide while a game dialog is open. Clicks on them do not reach the game UI underneath.
 Settings are saved to [i]AppData\LocalLow\Jundroo\SimplePlanes\ViewDistance\viewdistance.cfg[/i] and can also be edited there (applied within 1 second).
 
 [h2]Notes[/h2]

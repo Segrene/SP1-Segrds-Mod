@@ -15,7 +15,7 @@ public static class FlightHudBatch
     const string ObjectName = "FlightHud";
     const string ModName = "FlightHUD";   // the game finds the Workshop item by this name; do not change after publishing
     const string ModAuthor = "Segrene";
-    const string ModDescription = "v" + FlightHud.Version + " - Flight HUD with a terrain minimap, world map route planner, 3D waypoint guidance, horizon, pitch ladder, flight path marker, speed, altitude, heading, fuel, throttle, activation groups, warnings, weapon list and lock-on circle.";
+    const string ModDescription = "v" + FlightHud.Version + " - Flight HUD with optional WutheringWinds weather radar and lightning effects, automatic FT label hiding, terrain minimap, World Map route planner, 3D guidance and combat displays.";
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     static Type FindType(string fullName)
@@ -97,7 +97,12 @@ public static class FlightHudBatch
     {
         string outDir = Path.GetFullPath("Build");
         Directory.CreateDirectory(outDir);
-        BuildAndSave("Windows", new[] { BuildTarget.StandaloneWindows64 }, outDir, null);
+        // Optional local multi-platform bundle, without Workshop metadata or installation.
+        bool includeMac = Array.IndexOf(Environment.GetCommandLineArgs(), "-includeMac") >= 0;
+        var targets = includeMac
+            ? new[] { BuildTarget.StandaloneWindows64, BuildTarget.StandaloneOSX }
+            : new[] { BuildTarget.StandaloneWindows64 };
+        BuildAndSave("Windows", targets, outDir, null);
     }
 
     /// <summary>

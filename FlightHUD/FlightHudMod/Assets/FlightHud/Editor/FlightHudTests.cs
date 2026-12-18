@@ -82,7 +82,7 @@ public static partial class FlightHudTests
         {
             var hud = root.AddComponent<FlightHud>();
             Set(hud, "cfgPath", path);
-            File.WriteAllText(path, "[external]\nweaponpanel = false\n[cockpit]\nlockcircle = false\n");
+            File.WriteAllText(path, "[external]\nweaponpanel = false\n[cockpit]\nlockcircle = false\nhideftlabels = true\n");
             Check((bool)Call(hud, "LoadConfig"), "load settings");
             Call(hud, "SaveConfig");
             Call(hud, "LoadConfig");
@@ -90,6 +90,7 @@ public static partial class FlightHudTests
             Check(!(bool)Read(outside, "WeaponPanel") && (bool)Read(outside, "LockCircle") &&
                 (bool)Read(inside, "WeaponPanel") && !(bool)Read(inside, "LockCircle"), "independent profile settings and defaults");
 
+            Check(!(bool)Read(outside, "HideFtLabels") && (bool)Read(inside, "HideFtLabels"), "independent FT label preferences");
             Set(hud, "W", 1920f);
             Set(hud, "H", 1080f);
             Set(hud, "S", 1f);
@@ -308,6 +309,20 @@ public static partial class FlightHudTests
             CheckAircraftStatus(hud);
             CheckSimultaneousMarkers(hud, camera);
             CheckRouteAndPlanner(hud, camera);
+            CheckExternalGlitch(hud);
+            CheckWeatherRadar(hud);
+            CheckFtLabels(root, camera);
+            labels.Clear();
+            Set(hud, "stall", false);
+            Set(hud, "pullUp", false);
+            FlightHud.SetLightningAlert(1);
+            Call(hud, "BuildWarnings");
+            FlightHud.SetLightningAlert(2);
+            Call(hud, "BuildWarnings");
+            FlightHud.SetLightningAlert(0);
+            Call(hud, "BuildWarnings");
+            Check(labels.Count == 2 && Text(0) == "STATIC CHARGE" && Text(1) == "LIGHTNING STRIKE",
+                "independent weather alerts without CRT interference");
             Debug.Log("[FlightHudTests] All checks passed.");
         }
         finally
@@ -362,5 +377,222 @@ public static partial class FlightHudTests
         DrawSingleMarker(hud, -camera.transform.forward * 100f);
         Check(lines.Count == 4, "rear warning double chevron");
         Set(settings, "Outline", true);
+    }
+
+    static void CheckFtLabels(GameObject root, Camera camera)
+    {
+        MeshRenderer Add(bool dynamicInput, UnityEngine.Object owner)
+        {
+            var go = new GameObject("FT fixture");
+            go.transform.SetParent(root.transform);
+            var label = go.AddComponent<FlightHudMarkerFixture>();
+            label.Aircraft = owner;
+            label._hasDynamicInput = dynamicInput;
+            return go.AddComponent<MeshRenderer>();
+        }
+        var active = Add(true, root);
+        var decal = Add(false, root);
+        var other = Add(true, camera);
+        var hidden = Add(true, root);
+        hidden.forceRenderingOff = true;
+        Type maskType = typeof(FlightHud).Assembly.GetType("FtLabelMask", true);
+        object Mask() => Activator.CreateInstance(maskType, Flags, null, new object[] { typeof(FlightHudMarkerFixture) }, null);
+        var hud = Mask();
+        var storm = Mask();
+        foreach (var mask in new[] { hud, storm })
+        {
+            Call(mask, "Prepare", root, root.transform, int.MaxValue, 11);
+            Call(mask, "Begin", camera);
+        }
+        Check(active.forceRenderingOff && !decal.forceRenderingOff && !other.forceRenderingOff, "only player dynamic labels suppressed");
+        Call(storm, "End", camera);
+        Check(active.forceRenderingOff, "second pass does not release first mask");
+        Call(hud, "End", camera);
+        Check(!active.forceRenderingOff && hidden.forceRenderingOff, "pre-hidden state preserved");
+        Call(hud, "Begin", camera);
+        Call(hud, "Reset");
+        Check(!active.forceRenderingOff, "interrupted camera cleanup");
+        var pool = new List<MeshRenderer>();
+        var owner = new GameObject("FT outage owner");
+        owner.transform.SetParent(root.transform);
+        for (int i = 0; i < 12; i++) pool.Add(Add(true, owner));
+        root.SetActive(true);
+        Call(storm, "Prepare", owner, root.transform, 4, 17);
+        Call(storm, "Begin", camera);
+        Check(pool.FindAll(r => r.forceRenderingOff).Count == 4, "bounded FT outage");
+        Call(storm, "End", camera);
+        Check(!pool.Exists(r => r.forceRenderingOff), "label recovery");
+        root.SetActive(false);
+        for (int s = 0; s < 32; s++)
+        {
+            int first = FlightHud.InstrumentOutage(63, s, 0);
+            int later = FlightHud.InstrumentOutage(63, s, 2);
+            if ((first & later) != later || later == 0 || (later & (later - 1)) != 0 ||
+                FlightHud.InstrumentOutage(63, s, 3.3f) != 0) throw new Exception("instrument recovery");
+        }
+        Check(FlightHud.InstrumentOutage(4, 9, 1f) == 4 && FlightHud.InstrumentOutage(0, 12, 0f) == 0,
+            "outages only use enabled instruments");
+    }
+
+    static void CheckExternalGlitch(FlightHud hud)
+    {
+        FlightHud.ClearExternalGlitch();
+        Check(FlightHud.ExternalGlitchLevel == 0f, "glitch level starts at 0");
+
+        // Digit scrambling preserves non-numeric text and mutates numeric telemetry
+        var mScramble = typeof(FlightHud).GetMethod("ScrambleTelemetryText", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        Check((string)mScramble.Invoke(null, new object[] { "STALL", 1f, 42 }) == "STALL", "non-numeric text preserved");
+        bool scrambled = false;
+        for (int s = 1; s <= 25; s++)
+        {
+            string res = (string)mScramble.Invoke(null, new object[] { "ALT 4250", 1f, s * 97 });
+            if (res != "ALT 4250" && res.StartsWith("ALT ")) { scrambled = true; break; }
+        }
+        Check(scrambled, "numeric telemetry digits scramble while keeping label prefix");
+
+        // TriggerExternalGlitch activates level, applies sparse stroke-vector CRT deformation while preserving phosphor hue
+        FlightHud.TriggerExternalGlitch(1.2f, 4.5f, "LIGHTNING STRIKE", "ENGINE SURGE", 1337);
+        Check(FlightHud.ExternalGlitchLevel > 0.9f, "triggered glitch active");
+
+        var top = (IList)Read(hud, "topSegs");
+        var far = (IList)Read(hud, "farSegs");
+        var lbls = (IList)Read(hud, "lbls");
+        top.Clear();
+        far.Clear();
+        lbls.Clear();
+        // 12 parallel horizontal HUD lines (400 px each) -> verify sparse tear/bend/stretch/bridge without dense clutter
+        for (int i = 0; i < 12; i++)
+            Call(hud, "Line", new Vector2(400f, 300f + i * 36f), new Vector2(800f, 300f + i * 36f), 2f, Color.green, true);
+        Call(hud, "Line", new Vector2(400, 500), new Vector2(800, 500), 2f, Color.green, false);
+        Call(hud, "Label", new Vector2(300, 500), "TAS 412", 18, TextAnchor.MiddleLeft, Color.green, false, 0f);
+        Call(hud, "ApplyExternalGlitch");
+
+        Check(far.Count >= 6 && far.Count <= 34, "sparse CRT stroke count stays lean: " + far.Count);
+        float minLen = float.MaxValue, maxLen = 0f, maxDeltaY = 0f;
+        bool greenDominant = true;
+        for (int i = 0; i < far.Count; i++)
+        {
+            Vector2 a = (Vector2)Read(far[i], "A");
+            Vector2 b = (Vector2)Read(far[i], "B");
+            Color ca = (Color)Read(far[i], "CA");
+            float len = Vector2.Distance(a, b);
+            minLen = Mathf.Min(minLen, len);
+            maxLen = Mathf.Max(maxLen, len);
+            maxDeltaY = Mathf.Max(maxDeltaY, Mathf.Abs(b.y - a.y));
+            if (ca.g < ca.r || ca.g < ca.b) greenDominant = false;
+        }
+        Check(minLen < 330f || maxLen > 450f, "CRT glitch stretches or shrinks/tears strokes: minLen=" + minLen + ", maxLen=" + maxLen);
+        Check(maxDeltaY > 8f, "CRT glitch bends/bridges strokes off horizontal axis: maxDeltaY=" + maxDeltaY);
+        Check(greenDominant, "CRT warp preserves native phosphor hue without RGB confetti");
+        Check(top.Count >= 5 && top.Count <= 28, "top CRT retrace & banner stay sparse: " + top.Count);
+        bool hasBanner = false;
+        for (int i = 0; i < lbls.Count; i++)
+        {
+            string txt = (string)Read(lbls[i], "S");
+            if (txt == "LIGHTNING STRIKE") hasBanner = true;
+        }
+        Check(hasBanner, "glitch renders native FlightHUD alert banner");
+
+        // Minimap digital distortion slice math: active burst shears slices and generates chroma/blank anomalies; zero level is clean
+        var mSlice = typeof(FlightHud).GetMethod("ComputeMapGlitchSlice", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        object[] cleanArgs = { 3, 14, 0f, 1337, 10, 0f, 0f, 1f, false, false };
+        mSlice.Invoke(null, cleanArgs);
+        Check(Mathf.Abs((float)cleanArgs[5]) < 0.0001f && !(bool)cleanArgs[8] && !(bool)cleanArgs[9], "minimap slice clean at zero glitch");
+
+        bool anyShear = false, anyChroma = false;
+        for (int s = 0; s < 14; s++)
+        {
+            object[] args = { s, 14, 1.2f, 1337, 10, 0f, 0f, 1f, false, false };
+            mSlice.Invoke(null, args);
+            if (Mathf.Abs((float)args[5]) > 0.05f) anyShear = true;
+            if ((bool)args[9]) anyChroma = true;
+        }
+        Check(anyShear && anyChroma, "minimap glitch produces digital UV slice shear and chroma split");
+
+        FlightHud.SetExternalStatic(0.6f, "STATIC CHARGE", 0.5f);
+        FlightHud.ClearExternalGlitch();
+        Check(FlightHud.ExternalGlitchLevel == 0f, "clear external glitch resets to 0");
+    }
+
+    static void CheckWeatherRadar(FlightHud hud)
+    {
+        FlightHud.ClearExternalWeatherRadar();
+        Check(!FlightHud.HasExternalWeatherRadar && FlightHud.ExternalWeatherCellCount == 0, "weather radar starts clear");
+
+        var mFromDeg = typeof(FlightHud).GetMethod("WxrWindFromDegrees", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        var mKnots = typeof(FlightHud).GetMethod("WxrWindKnots", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        var mTier = typeof(FlightHud).GetMethod("WxrReflectivityTier", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+
+        float westFrom = (float)mFromDeg.Invoke(null, new object[] { new Vector2(15f, 0f) });
+        float southFrom = (float)mFromDeg.Invoke(null, new object[] { new Vector2(0f, 15f) });
+        Check(Mathf.Abs(westFrom - 270f) < 0.1f, "west wind (+X) reports FROM 270 deg: " + westFrom);
+        Check(Mathf.Abs(southFrom - 180f) < 0.1f, "south wind (+Z) reports FROM 180 deg: " + southFrom);
+
+        float kts = (float)mKnots.Invoke(null, new object[] { new Vector2(10f, 0f) });
+        Check(Mathf.Abs(kts - 19.43844f) < 0.05f, "wind m/s to knots conversion: " + kts);
+
+        Check((int)mTier.Invoke(null, new object[] { 0.05f }) == 0, "tier 0 clear");
+        Check((int)mTier.Invoke(null, new object[] { 0.30f }) == 1, "tier 1 green");
+        Check((int)mTier.Invoke(null, new object[] { 0.65f }) == 2, "tier 2 yellow");
+        Check((int)mTier.Invoke(null, new object[] { 0.95f }) == 3, "tier 3 red");
+        Check((int)mTier.Invoke(null, new object[] { 1.30f }) == 4, "tier 4 magenta");
+
+        Vector4[] cells =
+        {
+            new Vector4(1200f, 1800f, 950f, 0.95f),
+            new Vector4(-2200f, 900f, 1200f, 1.30f),
+            new Vector4(500f, -1500f, 800f, 0.42f),
+            new Vector4(0f, 0f, 0f, 1f) // degenerate radius -> ignored
+        };
+        float[] flashes = { 0.9f, 0f, 0f, 0f };
+        FlightHud.SetExternalWeatherRadar(cells, flashes, new Vector2(18f, 4f), 1.0f, 2.0f);
+        Check(FlightHud.HasExternalWeatherRadar && FlightHud.ExternalWeatherCellCount == 3, "weather radar ingests valid cells");
+
+        // Verify minimap WXR vector pass draws wind arrows, wind label, and lightning bolt ping
+        var top = (IList)Read(hud, "topSegs");
+        var lbls = (IList)Read(hud, "lbls");
+        top.Clear();
+        lbls.Clear();
+        Call(hud, "LayoutMap", new Vector2(0f, 0f));
+        Call(hud, "DrawMapWeatherVectors");
+        Check(top.Count >= 6, "minimap WXR emits wind flow & lightning ping vectors: " + top.Count);
+        bool hasWindBadge = false;
+        for (int i = 0; i < lbls.Count; i++)
+        {
+            string s = (string)Read(lbls[i], "S");
+            if (s != null && s.StartsWith("W ") && s.EndsWith("kt")) hasWindBadge = true;
+        }
+        Check(hasWindBadge, "minimap WXR emits wind speed badge");
+
+        FlightHud.SetExternalWeatherApproach(new Vector2(300f, 400f), 8.1f, 0.92f);
+        lbls.Clear();
+        Call(hud, "DrawMapWeatherVectors");
+        bool hasEntry = false;
+        foreach (object label in lbls) if ((string)Read(label, "S") == "CELL 9s") hasEntry = true;
+        Check(hasEntry, "WXR predicts cell entry in rounded-up seconds");
+        FlightHud.SetExternalWeatherApproach(Vector2.zero, 0f, 0.8f);
+        Check((float)typeof(FlightHud).GetField("wxrEntrySeconds", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null) == 0f, "inside cell");
+        FlightHud.SetExternalWeatherRadar(cells, flashes, Vector2.zero, 1f, 2f);
+        lbls.Clear();
+        Call(hud, "DrawMapWeatherVectors");
+        Check(lbls.Count == 0, "legacy scan clears previous approach");
+        FlightHud.SetExternalWeatherApproach(new Vector2(float.NaN, 0f), 1f, 1f);
+        Call(hud, "DrawMapWeatherVectors");
+        Check(lbls.Count == 0, "invalid forecast suppressed");
+        FlightHud.SetExternalWeatherRadar(new[] { new Vector4(float.NaN, 0f, 100f, 1f) }, null, Vector2.zero, 0f, 1f);
+        Check(!FlightHud.HasExternalWeatherRadar, "invalid radar coordinates ignored");
+
+        // Verify mapwxr config round-trip
+        object outside = Read(hud, "external");
+        Check((bool)Read(outside, "MapWxr"), "MapWxr defaults true");
+        Set(outside, "MapWxr", false);
+        Call(hud, "SaveConfig");
+        Call(hud, "LoadConfig");
+        outside = Read(hud, "external");
+        Check(!(bool)Read(outside, "MapWxr"), "mapwxr persists across cfg save/load");
+        Set(outside, "MapWxr", true);
+
+        FlightHud.ClearExternalWeatherRadar();
+        Check(!FlightHud.HasExternalWeatherRadar && FlightHud.ExternalWeatherCellCount == 0, "clear weather radar resets cleanly");
     }
 }

@@ -1,0 +1,3 @@
+ViewDistance 1.11
+
+Updated to ModUI 1.6. F9 keeps the View Distance controls visible. Insert hides and restores both the button and its open window. View distance behavior is unchanged.

@@ -11,6 +11,10 @@ public class FlightHudMarkerBase : MonoBehaviour
 
 public class FlightHudMarkerFixture : FlightHudMarkerBase
 {
+    public bool _hasDynamicInput;
+    public FlightHudMarkerFixture PartScript => this;
+    public UnityEngine.Object Aircraft { get; set; }
+
     public class Batch<T>
     {
         public int size = 4;

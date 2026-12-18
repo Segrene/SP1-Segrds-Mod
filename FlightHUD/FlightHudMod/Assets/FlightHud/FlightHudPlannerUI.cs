@@ -80,6 +80,11 @@ public partial class FlightHud
         Caption(new Rect(38, 0, 190, 64), "WORLD MAP", 22, PlanText, true);
         Caption(new Rect(212, 0, 195, 64), "NORTH UP   /   METRIC", 12, PlanDim, true);
         float right = plot.xMax;
+        if (HasExternalWeatherRadar && PlanButtonAt(new Rect(right - 422, 14, 64, 36), "WXR", cfg.MapWxr))
+        {
+            cfg.MapWxr = !cfg.MapWxr;
+            MarkDirty();
+        }
         if (PlanButtonAt(new Rect(right - 350, 14, 130, 36), "Center aircraft")) worldCenter = XZ(ac.GlobalPosition);
         if (PlanButtonAt(new Rect(right - 212, 14, 94, 36), route.Points.Count > 0 ? "Fit route" : "Overview")) FitPlan();
         if (PlanButtonAt(new Rect(right - 110, 14, 42, 36), "-")) ZoomChart(plot.center, 1.4f);
@@ -123,6 +128,7 @@ public partial class FlightHud
         for (float y = plot.y + Mathf.Repeat(zero.y - plot.y, spacing); y < plot.yMax; y += spacing)
             Fill(new Rect(0, y, plot.width, 1), PlanGrid);
 
+        if (cfg.MapWxr) DrawChartWeather();
         DrawChartAirports();
         if (route.Path.Count > 1 && EnsureMats())
         {
@@ -178,6 +184,7 @@ public partial class FlightHud
         }
         if (worldChartFailed || worldChart?.Texture == null)
             Caption(new Rect(20, plot.y + 12, 260, 26), worldChartFailed ? "Terrain unavailable" : "Loading terrain...", 14, PlanDim);
+        if (cfg.MapWxr) DrawChartWeatherLegend();
     }
 
     static string Coordinates(Vector2 pos) =>

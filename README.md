@@ -12,10 +12,10 @@ Six standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is 
 | --- | --- | --- | --- | --- |
 | **WutheringWinds** | 1.0 (first release) | Weather | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringWinds.spmod) | Fly through layered clouds, local rain and thunderheads with wind shear, turbulence and adjustable lightning effects. |
 | **WutheringTides** | 1.0 (first release) | Ocean | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringTides.spmod) | GPU waves, whitecaps, moving ship decks and optional wave buoyancy. Auto mode follows WutheringWinds. |
-| **AceCamera** | 1.3 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Fighter-style third-person chase camera (`Ace Camera`) with customizable profiles (Rigid / Dynamic / Velocity), optional horizon leveling, per-profile hotkeys/UI/Target Hold bindings, auto-recenter, inertia, AoA velocity blending, dynamic FOV, and Target Hold padlock with a configurable delay after target destruction. |
-| **FlightHUD** | 1.18 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Third-person and first-person flight HUD with terrain minimap, full-screen World Map route planner & 3D waypoint guidance, horizon, pitch ladder, FPM, speed/altitude/heading/fuel/throttle/AG readouts, warnings, weapon list, lock-on circle, and F9 stock marker retention. |
+| **AceCamera** | 1.5 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Start flights in Ace Camera and skip selected views when cycling manually. Includes optional cockpit and aircraft camera motion, customizable chase profiles, dynamic FOV and Target Hold. |
+| **FlightHUD** | 1.22 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Pair with WutheringWinds for storm cells, wind and lightning alerts on the HUD and weather radar on the minimap and World Map. Optionally hide dynamic FT labels while the HUD is visible. Includes route guidance, flight instruments and combat displays. |
 | **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
-| **ViewDistance** | 1.10 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | Percentage-based view distance scaler with Vanilla / Optimal (500%, Fog same) presets, independent fog controls (including Off / Clear), shrink safety guards, island/terrain load distance, camera far clip, sky dome, sea surface, LOD bias, and terrain details. |
+| **ViewDistance** | 1.11 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | ModUI 1.6 keeps the button and window visible with F9. Press Insert to hide or restore both. Adjust island loading, camera range, fog, sea surface, terrain detail and LOD. |
 
 ## Download and Install
 
@@ -31,7 +31,17 @@ Then enable them from the in-game **Mods** menu and restart SimplePlanes.
 
 Open **WW** in flight to choose one of 16 weather presets. Try **Calm** for a light breeze or **Tempest** for severe storms. Thunderstorms can produce flashes, damage and brief instrument failures. Use **WT** to select the sea state or tune ship motion and buoyancy. Both mods work independently. With both enabled, choose **Auto** and **Link WutheringWinds weather** in WT to synchronize the sea with the weather.
 
-Press **Insert** to hide or restore the WW and WT buttons and windows. **F9** controls the stock interface separately. The weather radar in the previews uses a newer FlightHUD build than the included 1.18.
+**Insert** hides or restores the buttons and open windows for WutheringWinds, WutheringTides, FlightHUD, AceCamera and ViewDistance. These controls stay visible when **F9** hides the stock interface.
+
+## FlightHUD and WutheringWinds
+
+With both mods enabled, use **Weather radar (WXR)** on the minimap or **WXR** on the World Map to see storm cells and wind. A countdown shows when you are approaching a cell. Lightning can trigger warnings, distort the display and temporarily knock out individual instruments, depending on your WutheringWinds settings.
+
+To avoid overlapping cockpit displays, open **HUD**, select **First person** or **Third person**, and turn on **Hide aircraft FT labels with HUD**. While the HUD is visible, dynamic Funky Trees labels on your aircraft disappear automatically. They return when you hide the HUD. This option is off by default for each view and works without WutheringWinds.
+
+## AceCamera startup and view cycling
+
+Open **CAM** and expand **View cycle & first person**. Turn on **Start flights in Ace Camera** to override the initial view without changing the game's saved default. In flight, select **Skip** beside the views you want to omit from manual next and previous cycling. The game can still switch to those views automatically. Use **Ace first person on cockpit** for the cockpit or **Ace FP** on individual aircraft cameras.
 
 ## AceCamera Target Hold
 

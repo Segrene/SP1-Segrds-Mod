@@ -36,11 +36,14 @@ public static class AceCameraTests
         Run("TargetKeyHoldTapHoldAndTabShiftPreservation", TestTargetKeyHoldTapHoldAndTabShiftPreservation);
         Run("RejectNonFiniteConfig", TestRejectNonFiniteConfig);
         Run("RestartKeepsSingleCamera", TestRestartKeepsSingleCamera);
+        Run("ManualViewCycle", TestManualViewCycle);
+        Run("HeadRecovery", TestHeadRecovery);
         Run("PadlockFrameContinuity", TestPadlockFrameContinuity);
         Run("PadlockAfterDeath", TestPadlockAfterDeath);
         Run("AirWreckMotion", TestAirWreckMotion);
         Run("PadlockCancellation", TestPadlockCancellation);
         Run("VelocityTailSlideContinuity", TestVelocityTailSlideContinuity);
+        Run("ExternalWeatherMotion", TestExternalWeatherMotion);
         Run("LevelHorizon", TestLevelHorizon);
 
         Debug.Log(string.Format("[AceCameraTests] finished: passed={0}, failed={1}", passed, failed));
@@ -49,6 +52,21 @@ public static class AceCameraTests
             foreach (string f in failures) Debug.LogError("[AceCameraTests] FAIL: " + f);
             EditorApplication.Exit(1);
         }
+    }
+
+    static void TestExternalWeatherMotion()
+    {
+        var pose = Quaternion.Euler(10f, 123f, -16f);
+        var kick = new Vector3(0f, 20f, 0f);
+        Quaternion full = AceCameraSolver.ApplyExternalMotion(pose, kick, 0f, false, false);
+        Quaternion held = AceCameraSolver.ApplyExternalMotion(pose, kick, 1f, false, false);
+        Quaternion look = AceCameraSolver.ApplyExternalMotion(pose, kick, 0f, true, false);
+        CheckNear(Quaternion.Angle(pose, full), 3f, 0.01f, "motion capped");
+        CheckNear(Quaternion.Angle(pose, held), 0.66f, 0.02f, "padlock attenuation");
+        CheckNear(Quaternion.Angle(pose, look), 1.35f, 0.02f, "manual attenuation");
+        Check(AceCameraSolver.ApplyExternalMotion(pose, Vector3.forward, 0f, false, true) == pose, "level horizon rejects roll");
+        Check(AceCameraSolver.ApplyExternalMotion(pose, new Vector3(float.NaN, float.PositiveInfinity, 0), 0, false, false) == pose, "bad data ignored");
+        Check(AceCameraSolver.ApplyExternalMotion(pose, kick, 0f, false, false) == full, "repeat callback does not integrate");
     }
 
     static void Run(string name, Action test)
@@ -194,6 +212,115 @@ public static class AceCameraTests
             common.Enabled = true;
             inject();
             Check(manager.Controllers.Count == 2 && manager.Controllers[1] != original, "stale controller on new manager");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(go); }
+    }
+
+    class ViewStub
+    {
+        public string Name => GetType().Name;
+        public bool IsActive { get; set; } = true;
+    }
+    sealed class FlyByCameraController : ViewStub { }
+    sealed class CockpitCameraController : ViewStub { }
+    sealed class ChaseCameraController : ViewStub { }
+
+    sealed class CameraManagerScript
+    {
+        public List<ViewStub> List = new List<ViewStub> {
+            new FlyByCameraController(), new CockpitCameraController(), new ChaseCameraController(), new ViewStub()
+        };
+        public ViewStub Current;
+        public delegate void Handler(ViewStub oldView, ViewStub newView);
+        public event Handler SwitchedToNewViewMode;
+        public ViewStub GetCurrentCockpitCamera() => List[1];
+        public void SelectCamera(ViewStub v, bool save, bool announce)
+        {
+            var old = Current;
+            Current = v;
+            SwitchedToNewViewMode?.Invoke(old, v);
+        }
+        public void SwitchToNextViewMode() => SelectCamera(List[1], true, true);
+        public void SwitchToPreviousViewMode() => SelectCamera(List[1], true, true);
+        public void Update(bool previous)
+        {
+            if (previous) SwitchToPreviousViewMode(); else SwitchToNextViewMode();
+        }
+        public void UpdateCamera() => SwitchToNextViewMode();
+    }
+
+    static void TestManualViewCycle()
+    {
+        var go = new GameObject("Manual view test");
+        try
+        {
+            var mod = go.AddComponent<AceCamera>();
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(AceCamera);
+            void Set(string name, object value) => type.GetField(name, flags).SetValue(mod, value);
+            var mgr = new CameraManagerScript();
+            var mt = mgr.GetType();
+            Set("reflected", true);
+            Set("hookedCamMgr", mgr);
+            Set("aceController", mgr.List[3]);
+            Set("tCamMgr", mt);
+            Set("tCamCtrl", typeof(ViewStub));
+            Set("pCtrlName", typeof(ViewStub).GetProperty("Name"));
+            Set("pCtrlIsActive", typeof(ViewStub).GetProperty("IsActive"));
+            Set("fCamMgrControllers", mt.GetField("List"));
+            Set("mCamMgrSelectCamera", mt.GetMethod("SelectCamera"));
+            var cfg = new AceCameraCommon();
+            cfg.SkipViews.Add("CockpitCameraController");
+            Set("common", cfg);
+            type.GetMethod("RefreshViews", flags).Invoke(mod, new object[] { mgr });
+            mgr.Current = mgr.List[0];
+            mgr.Update(false);
+            Check(mgr.Current == mgr.List[2], "manual next skips cockpit");
+            mgr.Update(true);
+            Check(mgr.Current == mgr.List[0], "manual previous skips cockpit");
+            mgr.UpdateCamera();
+            Check(mgr.Current == mgr.List[1], "auto selection ignores skips");
+            mgr.SelectCamera(mgr.List[1], true, false);
+            Check(mgr.Current == mgr.List[1] && mgr.List[1].IsActive, "direct selection remains available");
+            cfg.SkipViews.UnionWith(new[] { "FlyByCameraController", "ChaseCameraController", "ace" });
+            mgr.Update(true);
+            Check(mgr.Current == mgr.List[1], "bounded fallback when all skipped");
+            type.GetMethod("ReleaseViewHooks", flags).Invoke(mod, null);
+            cfg.SkipViews.Remove("FlyByCameraController");
+            mgr.Update(true);
+            Check(mgr.Current == mgr.List[1], "unsubscribed on shutdown");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(go); }
+    }
+
+    static void TestHeadRecovery()
+    {
+        var go = new GameObject("Head recovery");
+        go.SetActive(false);
+        try
+        {
+            var mod = go.AddComponent<AceCamera>();
+            var cam = go.AddComponent<Camera>();
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(AceCamera);
+            void Set(string name, object value) => type.GetField(name, flags).SetValue(mod, value);
+            var offset = Quaternion.Euler(1, 2, 3);
+            Set("savedHead", Quaternion.identity);
+            Set("renderedHead", offset);
+            Set("headTransform", go.transform);
+            go.transform.rotation = offset;
+            Set("mainFov", 65f);
+            Set("writtenMain", 70f);
+            Set("headMain", cam);
+            cam.fieldOfView = 70f;
+            type.GetMethod("RestoreHead", flags).Invoke(mod, null);
+            Check(go.transform.rotation == Quaternion.identity && cam.fieldOfView == 65f, "restores pose and zoom");
+            Set("headTransform", go.transform);
+            Set("headMain", cam);
+            go.transform.rotation = Quaternion.Euler(0, 90, 0);
+            cam.fieldOfView = 45f;
+            type.GetMethod("RestoreHead", flags).Invoke(mod, null);
+            Check(go.transform.rotation != Quaternion.identity && cam.fieldOfView == 45f, "external pose edits survive");
         }
         finally { UnityEngine.Object.DestroyImmediate(go); }
     }
@@ -415,7 +542,11 @@ public static class AceCameraTests
 
     static void TestConfigRoundTripAndProfileIsolation()
     {
-        var c = new AceCameraCommon { Enabled = true };
+        Check(!new AceCameraCommon().CockpitMotion, "stock cockpit motion is opt-in");
+        var c = new AceCameraCommon { Enabled = true, StartInAce = true, CockpitMotion = true, HeadFov = 8.5f };
+        c.SkipViews.Add("FlyByCameraController");
+        c.SkipViews.Add("cam03");
+        c.HeadViews.Add("cam01");
         var ps = AceCameraConfigIO.CreateDefaultProfiles();
         ps[2].LevelHorizon = true;
         ps[2].KeyTargetHold = KeyCode.Mouse3;
@@ -456,6 +587,8 @@ public static class AceCameraTests
         Check(errs.Count == 0, "parse errors: " + string.Join("; ", errs.ToArray()));
         Check(ver == "1.1", "version mismatch: " + ver);
         Check(ps2.Count == 4, "4 profiles must survive round-trip, got " + ps2.Count);
+        Check(c2.SkipViews.SetEquals(c.SkipViews) && c2.HeadViews.SetEquals(c.HeadViews), "per-view lists");
+        Check(c2.StartInAce && c2.CockpitMotion && c2.HeadFov == 8.5f, "startup and first-person settings");
         Check(c2.ActiveProfile == 3, "active profile index mismatch");
         Check(!ps2[0].LevelHorizon && ps2[2].LevelHorizon && ps2[3].LevelHorizon, "horizon setting lost");
         Check(ps2[3].KeyTargetHold == KeyCode.Mouse3, "target hold key mismatch (M4 = Mouse3)");
