@@ -77,9 +77,21 @@
       margin: 34px 0 14px;
       color: var(--text);
     }
+    .section-head, .viewer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .section-head { margin: 32px 0 14px; }
+    .section-head h2 { margin: 0; }
+    button.btn { font-family: inherit; cursor: pointer; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
       gap: 16px;
     }
     .card {
@@ -98,6 +110,36 @@
       display: block;
       border-bottom: 1px solid var(--border);
     }
+    .visual {
+      display: block;
+      position: relative;
+      cursor: zoom-in;
+    }
+    .visual:focus-visible { outline-offset: -3px; }
+    .visual::after {
+      content: "↗";
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 3px 9px;
+      background: rgba(8, 12, 16, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+    }
+    .visual:hover::after, .visual:focus-visible::after { color: var(--accent); border-color: currentColor; }
+    dialog {
+      width: min(94vw, 1040px);
+      padding: 0;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    dialog::backdrop { background: rgba(4, 8, 12, 0.88); }
+    .viewer-bar { padding: 10px 12px; }
+    .viewer-bar strong { margin-right: auto; }
+    dialog img { width: 100%; max-height: 74vh; object-fit: contain; display: block; }
     .card-body {
       padding: 16px;
       display: flex;
@@ -107,6 +149,7 @@
     }
     .card-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
       gap: 8px;
@@ -141,6 +184,7 @@
     }
     .card-foot a:hover { text-decoration: underline; }
     .box {
+      overflow-wrap: anywhere;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -186,7 +230,7 @@
     <header>
       <p class="eyebrow">SimplePlanes 1 · PC Mods</p>
       <h1>SP1-Segrds-Mod</h1>
-      <p class="lead">Four standalone mods for the PC edition of SimplePlanes 1. Download ready-to-use <code>.spmod</code> files from Steam Workshop or GitHub Releases, or build them from source.</p>
+      <p class="lead">Explore four released mods for SimplePlanes on PC and preview two more in development. Download <code>.spmod</code> files from Steam Workshop or GitHub Releases, or build from source.</p>
       <div class="links">
         <a class="btn primary" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest">Download .spmod</a>
         <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod">GitHub Repository</a>
@@ -194,10 +238,15 @@
       </div>
     </header>
 
-    <h2>Mods</h2>
+    <div class="section-head">
+      <h2>Released mods</h2>
+      <button class="btn" type="button" id="motion" hidden>Play previews</button>
+    </div>
     <div class="grid">
       <article class="card">
-        <img src="images/acecamera.jpg" alt="AceCamera preview">
+        <a class="visual" href="images/acecamera.webp" aria-label="Enlarge AceCamera preview">
+          <img src="images/acecamera-still.webp" loading="lazy" alt="The camera swings around a jet as it passes an aircraft carrier.">
+        </a>
         <div class="card-body">
           <div class="card-head">
             <h3 class="card-title">AceCamera</h3>
@@ -213,7 +262,9 @@
       </article>
 
       <article class="card">
-        <img src="images/flighthud.jpg" alt="FlightHUD preview">
+        <a class="visual" href="images/flighthud.webp" aria-label="Enlarge FlightHUD preview">
+          <img src="images/flighthud-still.webp" loading="lazy" alt="A pilot banks through waypoint gates with a pitch ladder and minimap in view.">
+        </a>
         <div class="card-body">
           <div class="card-head">
             <h3 class="card-title">FlightHUD</h3>
@@ -229,7 +280,9 @@
       </article>
 
       <article class="card">
-        <img src="images/refmodel.png" alt="RefModel preview">
+        <a class="visual" href="images/refmodel.png" aria-label="Enlarge RefModel screenshot">
+          <img src="images/refmodel.png" loading="lazy" alt="A Spitfire wireframe overlay in the aircraft designer.">
+        </a>
         <div class="card-body">
           <div class="card-head">
             <h3 class="card-title">RefModel</h3>
@@ -245,7 +298,9 @@
       </article>
 
       <article class="card">
-        <img src="images/viewdistance.png" alt="ViewDistance preview">
+        <a class="visual" href="images/viewdistance.webp" aria-label="Enlarge ViewDistance preview">
+          <img src="images/viewdistance-still.webp" loading="lazy" alt="Distant islands stay visible across the water during a high-altitude flight.">
+        </a>
         <div class="card-body">
           <div class="card-head">
             <h3 class="card-title">ViewDistance</h3>
@@ -261,13 +316,41 @@
       </article>
     </div>
 
+    <h2>In development</h2>
+    <div class="grid">
+      <article class="card">
+        <a class="visual" href="images/wutheringwinds.webp" aria-label="Enlarge WutheringWinds preview">
+          <img src="images/wutheringwinds-still.webp" loading="lazy" alt="A lightning strike disrupts the HUD as a jet flies through heavy rain.">
+        </a>
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">WutheringWinds</h3>
+            <span class="tag">Preview · Weather</span>
+          </div>
+          <p>Fly through towering storm clouds, gusts and driving rain. Watch the weather radar in FlightHUD and see how a lightning strike disrupts the instruments.</p>
+        </div>
+      </article>
+      <article class="card">
+        <a class="visual" href="images/wutheringtides.webp" aria-label="Enlarge WutheringTides preview">
+          <img src="images/wutheringtides-still.webp" loading="lazy" alt="A jet skims the whitecaps beneath a storm front.">
+        </a>
+        <div class="card-body">
+          <div class="card-head">
+            <h3 class="card-title">WutheringTides</h3>
+            <span class="tag">Preview · Ocean</span>
+          </div>
+          <p>Skim rolling waves and whitecaps or land on a pitching carrier deck. Link the ocean to WutheringWinds so waves follow the wind and storm clouds darken the water.</p>
+        </div>
+      </article>
+    </div>
+
     <h2>Build Prerequisites</h2>
     <div class="box">
       <p style="margin:0;color:var(--muted);">Proprietary Jundroo ModTools binaries (<code>Assets/Jundroo/</code>) are excluded from the repository. To build identical <code>.spmod</code> files locally, you need:</p>
       <ul>
         <li><strong>SimplePlanes 1 (PC / Steam)</strong> — import the official <code>SimplePlanes ModTools</code> <code>.unitypackage</code> from your game's <code>ModTools</code> folder into each Unity project.</li>
         <li><strong>Unity 2022.3.9f1</strong> — exact version required by SimplePlanes ModTools.</li>
-        <li><strong>Mac Build Support (Mono)</strong> — optional for Windows-only builds (<code>BuildMod</code>); required for Steam Workshop builds (<code>BuildWorkshopMod</code>, Windows + macOS).</li>
+        <li><strong>Mac Build Support (Mono)</strong> is optional for Windows-only builds and required for Steam Workshop builds. Close SimplePlanes before running <code>BuildWorkshopMod</code>. It writes directly to the game's <code>Mods</code> folder and can replace an installed copy.</li>
       </ul>
 <pre><code># Clone to a short path on Windows, import ModTools, then build:
 unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -executeMethod AceCameraBatch.BuildMod
@@ -282,5 +365,64 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
       <p style="margin:0;">Released under the <a href="https://github.com/Segrene/SP1-Segrds-Mod/blob/main/LICENSE">MIT License</a>. Unofficial mods; not affiliated with or endorsed by Jundroo, LLC. Game files and Jundroo ModTools binaries are not included. RefModel preview features the Supermarine Spitfire LF Mk IXc model by mgg8 (CC0 1.0).</p>
     </footer>
   </div>
+  <dialog aria-labelledby="viewer-title">
+    <div class="viewer-bar">
+      <strong id="viewer-title"></strong>
+      <button class="btn" type="button" id="viewer-motion">Play previews</button>
+      <button class="btn" type="button" id="close" autofocus>Close</button>
+    </div>
+    <img alt="">
+  </dialog>
+  <script>
+    const viewer = document.querySelector('dialog');
+    const enlarged = viewer.querySelector('img');
+    const motion = document.getElementById('motion');
+    const viewerMotion = document.getElementById('viewer-motion');
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const previews = document.querySelectorAll('.visual[href$=".webp"]');
+    let current;
+    let playing;
+
+    function setPlaying(play) {
+      playing = play;
+      for (const link of previews) {
+        const img = link.querySelector('img');
+        img.dataset.still ||= img.src;
+        img.src = play ? link.href : img.dataset.still;
+      }
+      if (current) enlarged.src = current.src;
+      motion.textContent = viewerMotion.textContent = play ? 'Stop previews' : 'Play previews';
+    }
+    function followPreference() {
+      setPlaying(!preference.matches && !navigator.connection?.saveData);
+    }
+    motion.onclick = viewerMotion.onclick = () => setPlaying(!playing);
+    preference.addEventListener('change', followPreference);
+    followPreference();
+    motion.hidden = false;
+
+    if (viewer.showModal) {
+      for (const link of document.querySelectorAll('.visual')) {
+        link.addEventListener('click', event => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          current = link.querySelector('img');
+          document.getElementById('viewer-title').textContent = link.closest('article').querySelector('h3').textContent;
+          viewerMotion.hidden = !current.dataset.still;
+          enlarged.alt = current.alt;
+          enlarged.src = current.src;
+          viewer.showModal();
+        });
+      }
+      document.getElementById('close').onclick = () => viewer.close();
+      viewer.onclick = event => { if (event.target === viewer) viewer.close(); };
+      viewer.onclose = () => {
+        // A queued close event can arrive after another preview has opened.
+        if (viewer.open) return;
+        current = null;
+        enlarged.removeAttribute('src');
+      };
+    }
+  </script>
 </body>
 </html>
