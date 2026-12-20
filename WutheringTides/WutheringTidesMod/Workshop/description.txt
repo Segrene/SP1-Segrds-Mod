@@ -1,5 +1,10 @@
-[h1]WutheringTides 1.0[/h1]
+[h1]WutheringTides 1.1[/h1]
 Take a floatplane through rolling swells or try a carrier landing on a moving deck. GPU-driven ocean waves, whitecaps and storm lighting bring the sea to life.
+
+[h2]1.1 - PC VR support[/h2]
+Waves, reflections, whitecaps and storm lighting now render in stereo. Adjust the sea state, buoyancy and ship motion on the VR kneeboard.
+
+On the shared VR tablet, select a mod from the list to open its settings. Use [b]LIST[/b] to return, [b]NIGHT[/b] to dim the tablet and [b]BRT + / -[/b] to fine-tune brightness. After hiding it in flight, press [b]B[/b] and select [b]MOD TABLET[/b].
 
 [h2]Getting started[/h2]
 Enable the mod, restart SimplePlanes and open [b]WT[/b] in flight. Choose Glassy, Moderate, Rough, Gale or Tempest for a fixed sea state. Auto is the default.
@@ -14,5 +19,5 @@ Enable the mod, restart SimplePlanes and open [b]WT[/b] in flight. Choose Glassy
 
 Works on its own. The storm clouds and rain in the preview come from WutheringWinds.
 
-First public release. Source and feedback: https://github.com/Segrene/SP1-Segrds-Mod
+Source and feedback: https://github.com/Segrene/SP1-Segrds-Mod
 Unofficial mod. AI tools assisted with code and documentation.

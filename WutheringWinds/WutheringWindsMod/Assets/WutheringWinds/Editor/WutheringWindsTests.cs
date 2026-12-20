@@ -58,6 +58,8 @@ public static class WutheringWindsTests
         Run("MovingDeckUV", TestMovingDeckUV);
         Run("AiStrikeRateProtectionAndScaling", TestAiStrikeRateProtectionAndScaling);
         Run("ModWindowFollowsInsert", TestModWindowFollowButton);
+        Run("StereoEyeBasisMath", TestStereoEyeBasisMath);
+        Run("VrModUiFullMenuAndPresets", TestVrModUiFullMenuAndPresets);
 
         Debug.Log(string.Format("[WutheringWindsTests] finished: passed={0}, failed={1}", passed, failed));
         if (failed > 0)
@@ -1357,5 +1359,173 @@ public static class WutheringWindsTests
         // Respects AffectAi toggle
         cfg.AffectAi = false;
         AssertNear(StormFieldSolver.ComputeAiStrikeRatePerSecond(storm, 1500f, 140f, cfg), 0f, 0.0001f, "AI strike rate zero when AffectAi disabled");
+    }
+
+    static void TestStereoEyeBasisMath()
+    {
+        // 1. Symmetric frustum must match mono camera basis identically
+        var camGo = new GameObject("StereoMathCam");
+        try
+        {
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 72f;
+            cam.aspect = 1.5f;
+            cam.nearClipPlane = 0.5f;
+            cam.farClipPlane = 50000f;
+            cam.transform.SetPositionAndRotation(new Vector3(12f, 340f, -80f), Quaternion.Euler(15f, -40f, 8f));
+
+            Vector3 rx, ry, rz, off;
+            Assert(WeatherRenderer.ComputeEyeBasis(cam.projectionMatrix, cam.worldToCameraMatrix, cam.transform.position, out rx, out ry, out rz, out off),
+                "ComputeEyeBasis succeeds on symmetric projection");
+            float slope = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            Assert((rx - cam.transform.right * (slope * cam.aspect)).magnitude < 1e-4f, "symmetric rayX matches");
+            Assert((ry - cam.transform.up * slope).magnitude < 1e-4f, "symmetric rayY matches");
+            Assert((rz - cam.transform.forward).magnitude < 1e-4f, "symmetric rayZ matches");
+            Assert(off.magnitude < 1e-4f, "mono eyeOffset is zero");
+
+            // 2. Asymmetric OpenXR frustum (wider outer left tangent than inner right tangent) + IPD shift (-0.032 m)
+            float left = -1.15f, right = 0.85f, bottom = -0.95f, top = 1.05f;
+            float n = 0.5f, f = 50000f;
+            Matrix4x4 asym = Matrix4x4.Frustum(left * n, right * n, bottom * n, top * n, n, f);
+            Vector3 eyePos = cam.transform.position - cam.transform.right * 0.032f;
+            Matrix4x4 eyeWorld = Matrix4x4.TRS(eyePos, cam.transform.rotation, Vector3.one);
+            Matrix4x4 flipZ = Matrix4x4.Scale(new Vector3(1f, 1f, -1f));
+            Matrix4x4 eyeView = flipZ * eyeWorld.inverse;
+
+            Assert(WeatherRenderer.ComputeEyeBasis(asym, eyeView, cam.transform.position, out rx, out ry, out rz, out off),
+                "ComputeEyeBasis succeeds on asymmetric OpenXR frustum");
+            AssertNear(Vector3.Dot(off, -cam.transform.right), 0.032f, 1e-4f, "IPD offset matches -3.2 cm");
+
+            // Verify all 4 NDC corners map to exact frustum tangents at eye-space depth = 1
+            Vector3 topLeftRay = rz - rx + ry;
+            AssertNear(Vector3.Dot(topLeftRay, cam.transform.forward), 1f, 1e-4f, "top-left ray forward depth == 1");
+            AssertNear(Vector3.Dot(topLeftRay, cam.transform.right), left, 1e-4f, "top-left ray matches asymmetric left tangent");
+            AssertNear(Vector3.Dot(topLeftRay, cam.transform.up), top, 1e-4f, "top-left ray matches asymmetric top tangent");
+
+            Vector3 botRightRay = rz + rx - ry;
+            AssertNear(Vector3.Dot(botRightRay, cam.transform.forward), 1f, 1e-4f, "bottom-right ray forward depth == 1");
+            AssertNear(Vector3.Dot(botRightRay, cam.transform.right), right, 1e-4f, "bottom-right ray matches asymmetric right tangent");
+            AssertNear(Vector3.Dot(botRightRay, cam.transform.up), bottom, 1e-4f, "bottom-right ray matches asymmetric bottom tangent");
+
+            // 3. Degenerate zero matrix returns false safely without NaN
+            Assert(!WeatherRenderer.ComputeEyeBasis(Matrix4x4.zero, Matrix4x4.identity, Vector3.zero, out rx, out ry, out rz, out off),
+                "degenerate zero projection rejected cleanly");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
+    }
+
+    static void TestVrModUiFullMenuAndPresets()
+    {
+        var camGo = new GameObject("WW_VrTestCam");
+        var cam = camGo.AddComponent<Camera>();
+        cam.enabled = true;
+        var wwAsm = typeof(WutheringWinds).Assembly;
+        var gameUiType = wwAsm.GetType("SgModUi.GameUi", true);
+        var fVrOverride = gameUiType.GetField("VrOverrideForTests", BindingFlags.Static | BindingFlags.NonPublic);
+        var fCamOverride = gameUiType.GetField("VrCameraOverrideForTests", BindingFlags.Static | BindingFlags.NonPublic);
+        fVrOverride.SetValue(null, (bool?)true);
+        fCamOverride.SetValue(null, cam);
+
+        var go = new GameObject("WW_VrUiTest");
+        try
+        {
+            var ww = go.AddComponent<WutheringWinds>();
+            var fWin = typeof(WutheringWinds).GetField("win", BindingFlags.Instance | BindingFlags.NonPublic);
+            var fBtn = typeof(WutheringWinds).GetField("btn", BindingFlags.Instance | BindingFlags.NonPublic);
+            var fCfg = typeof(WutheringWinds).GetField("cfg", BindingFlags.Instance | BindingFlags.NonPublic);
+            var mDraw = typeof(WutheringWinds).GetMethod("DrawMenuWindow", BindingFlags.Instance | BindingFlags.NonPublic);
+            object win = fWin.GetValue(ww);
+            object btn = fBtn.GetValue(ww);
+            var cfg = (WutheringWindsConfig)fCfg.GetValue(ww);
+
+            float cooldown = cfg.StrikeCooldownSec, cloudMult = cfg.CloudTurbulenceMult;
+            var mBtnSync = btn.GetType().GetMethod("SyncVr");
+            int res = (int)mBtnSync.Invoke(btn, new object[] { true, "WW", true, false, 1f });
+            Assert(res == 0, "WW VR tablet tab created");
+            var tabletRoot = GameObject.Find("SgModUi_VrTabletRoot");
+            var tablet = tabletRoot != null ? tabletRoot.transform.Find("SgModUi_VrTablet") : null;
+            Assert(tablet != null && tablet.Find("Frame/Screen/Home/Directory/Viewport/Content/Tab_07") != null, "WW Tab_07 created on the shared VR tablet");
+
+            win.GetType().GetField("Open").SetValue(win, true);
+            var drawFn = (GUI.WindowFunction)Delegate.CreateDelegate(typeof(GUI.WindowFunction), ww, mDraw);
+            var mWinSync = win.GetType().GetMethod("SyncVr");
+            mWinSync.Invoke(win, new object[] { drawFn, true, 1f, 7 });
+            mWinSync.Invoke(win, new object[] { drawFn, true, 1f, 7 });
+
+            mBtnSync.Invoke(btn, new object[] { true, "WW", true, true, 1f });
+            var winCanvas = tablet.Find("SgModUi_VrWin_57574E44");
+            Assert(winCanvas != null && winCanvas.GetComponent<Canvas>().renderMode == RenderMode.WorldSpace
+                && winCanvas.Find("Panel").gameObject.activeSelf, "WW VR menu fills the tablet screen (WorldSpace canvas)");
+            // The long WW menu scrolls inside the fixed screen: the rail appears and the body stays within the screen
+            var body = winCanvas.Find("Panel/BodyArea");
+            Assert(body != null && body.gameObject.activeSelf && body.Find("ScrollRail").gameObject.activeSelf,
+                "WW VR menu body scrolls with a rail inside the 522 px screen");
+            Canvas.ForceUpdateCanvases();
+            Assert(body.GetComponent<UnityEngine.UI.ScrollRect>().verticalNormalizedPosition > 0.99f,
+                "WW VR scroll starts at Wind & Turbulence");
+            Assert(Mathf.Approximately(cfg.StrikeCooldownSec, cooldown) && Mathf.Approximately(cfg.CloudTurbulenceMult, cloudMult),
+                "WW VR setup preserves positive-minimum sliders");
+            var sliders = winCanvas.GetComponentsInChildren<UnityEngine.UI.Slider>(false);
+            Assert(sliders.Length >= 8, "WW VR menu exposes full slider controls (" + sliders.Length + ")");
+            // 2026-12-19 in-game report: the pinned Intensity slider grew to 152 px and squeezed the sections below.
+            var layoutDump = new System.Text.StringBuilder("WW VR layout:");
+            float headerSlider = 0f;
+            foreach (Transform part in winCanvas.Find("Panel"))
+            {
+                if (!part.gameObject.activeSelf) continue;
+                layoutDump.Append(" | ").Append(part.name).Append(' ').Append(((RectTransform)part).rect.height.ToString("0"));
+                if (part.name != "HeaderArea") continue;
+                foreach (Transform row in part)
+                {
+                    if (!row.gameObject.activeSelf) continue;
+                    float h = ((RectTransform)row).rect.height;
+                    if (row.name == "SliderRow") headerSlider = h;
+                    layoutDump.Append(" [").Append(row.name).Append(' ').Append(h.ToString("0")).Append(']');
+                }
+            }
+            Debug.Log(layoutDump.ToString());
+            float bodyHeight = ((RectTransform)body).rect.height;
+            Assert(Mathf.Abs(headerSlider - 34f) < 0.5f && bodyHeight > 280f,
+                "WW VR pinned Intensity slider keeps its 34 px row and the sections get the rest (" + layoutDump + ")");
+
+            // Open the 16-preset scrollable dropdown inside VR menu and select Tempest preset
+            UnityEngine.UI.Button presetToggleBtn = null;
+            foreach (var b in winCanvas.GetComponentsInChildren<UnityEngine.UI.Button>(false))
+            {
+                var txt = b.GetComponentInChildren<UnityEngine.UI.Text>();
+                if (txt != null && txt.text.StartsWith("Weather    ")) { presetToggleBtn = b; break; }
+            }
+            Assert(presetToggleBtn != null, "WW VR menu contains Weather preset dropdown button");
+            presetToggleBtn.onClick.Invoke();
+            mWinSync.Invoke(win, new object[] { drawFn, true, 1f, 7 });
+            mWinSync.Invoke(win, new object[] { drawFn, true, 1f, 7 });
+
+            UnityEngine.UI.Button tempestBtn = null;
+            foreach (var b in winCanvas.GetComponentsInChildren<UnityEngine.UI.Button>(false))
+            {
+                var txt = b.GetComponentInChildren<UnityEngine.UI.Text>();
+                if (txt != null && txt.text.Contains("Tempest")) { tempestBtn = b; break; }
+            }
+            Assert(tempestBtn != null, "WW VR preset dropdown lists Tempest preset inside scrollable list");
+            tempestBtn.onClick.Invoke();
+            mWinSync.Invoke(win, new object[] { drawFn, true, 1f, 7 });
+            Assert(cfg.Preset == WutheringWindsConfig.PresetTempest, "clicking Tempest in VR preset dropdown applies preset");
+
+            win.GetType().GetMethod("DestroyVr").Invoke(win, null);
+            btn.GetType().GetMethod("DestroyVr").Invoke(btn, null);
+            Assert(GameObject.Find("SgModUi_VrTabletRoot") == null, "WW VR tablet and window tear down cleanly");
+        }
+        finally
+        {
+            var leftover = GameObject.Find("SgModUi_VrTabletRoot");
+            if (leftover != null) UnityEngine.Object.DestroyImmediate(leftover);
+            fVrOverride.SetValue(null, null);
+            fCamOverride.SetValue(null, null);
+            UnityEngine.Object.DestroyImmediate(go);
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
     }
 }

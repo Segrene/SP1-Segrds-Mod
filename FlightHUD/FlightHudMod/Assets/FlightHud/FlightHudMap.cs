@@ -51,6 +51,10 @@ public partial class FlightHud
         public Vector2 Position;
         public float Heading;
         public string Name;
+        // 움직이는 배 위의 활주로 (USS Beast 캐터펄트): 배의 저장 자세 기준 출발 위치와 방향. TrackAirports 가 매 프레임 배의 실제 자세에 얹는다.
+        public Transform Anchor;
+        public Vector3 Local, LocalForward;
+        public bool Hidden;
     }
     readonly List<Airport> airports = new List<Airport>();
 
@@ -102,7 +106,9 @@ public partial class FlightHud
             if (mapLevel != null && !InLevel()) ClearMap();
             return;
         }
-        if (!cfg.Minimap || !common.HudOn || !cfg.Visible) return;
+        bool tablet = nav != null && nav.Body != null && nav.Body.activeInHierarchy;
+        bool showHudMap = cfg.Minimap && common.HudOn && cfg.Visible;
+        if (!showHudMap && !tablet) return;
         object level = GetStatic(pCurrentLevel);
         if (!ReferenceEquals(mapLevel, level))
         {
@@ -110,7 +116,7 @@ public partial class FlightHud
             mapLevel = level;
         }
         float now = Time.realtimeSinceStartup;
-        if (cfg.MapAirports && now >= nextMapStarts)
+        if ((cfg.MapAirports || tablet) && now >= nextMapStarts)
         {
             nextMapStarts = now + 30f;
             ReadAirports();
@@ -121,7 +127,7 @@ public partial class FlightHud
             else autoTarget = null;
         }
         catch (Exception) { AutoRange(null, Vector3.zero); }
-        if (terrainFailed) return;
+        if (!showHudMap || terrainFailed) return;
         try
         {
             if (chart == null) chart = new TerrainChart();
@@ -154,10 +160,123 @@ public partial class FlightHud
                 if (!(GetInst(t.GetProperty("Rotation", AnyInst), site) is Vector3 rot)) continue;
                 string name = GetInst(t.GetProperty("Name", AnyInst), site) as string;
                 name = string.IsNullOrWhiteSpace(name) ? "RWY" : name.Replace(" Airport", "").Replace(" Catapult", "");
-                airports.Add(new Airport { Position = XZ(pos), Heading = rot.y, Name = name.ToUpperInvariant() });
+                var airport = new Airport { Position = XZ(pos), Heading = rot.y, Name = name.ToUpperInvariant() };
+                AnchorSite(GetInst(t.GetProperty("DynamicObjects", AnyInst), site) as IEnumerable, pos, rot, ref airport);
+                airports.Add(airport);
             }
         }
         catch (Exception) { airports.Clear(); }
+        TrackAirports();
+    }
+
+    // 게임은 출발 위치 좌표를 고치지 않는다 (XML 저장값). 그래서 USS Beast 처럼 움직이는 배 위의 활주로는 배가 떠난 뒤에도 제자리에 그려졌다.
+    // 그 출발 위치가 함께 옮기는 장면 물체(DynamicObjects) 가운데 바로 아래에 있는 것을 활주로의 배로 보고, 배의 저장 자세 기준으로 옮겨 둔다.
+    // 경로를 예측하지 않고 매 프레임 배의 실제 자세를 쓰므로, 강한 외력으로 배가 경로를 벗어나도 따라간다.
+    const float AnchorRadius = 200f;     // 출발 위치에서 배 기준점까지의 수평 거리 한도 (USS Beast 캐터펄트는 약 82 m)
+    PropertyInfo pDynRegistered;
+    FieldInfo fDynId, fDynTrack;
+    bool dynReflected;
+
+    void AnchorSite(IEnumerable objects, Vector3 pos, Vector3 rot, ref Airport airport)
+    {
+        if (objects == null) return;
+        string best = null;
+        Vector3 bestPos = Vector3.zero, bestRot = Vector3.zero;
+        float bestDist = AnchorRadius;
+        foreach (object o in objects)
+        {
+            if (o == null) continue;
+            Type ot = o.GetType();
+            string id = GetInst(ot.GetProperty("Id", AnyInst), o) as string;
+            if (string.IsNullOrEmpty(id) || !(GetInst(ot.GetProperty("Position", AnyInst), o) is Vector3 p)) continue;
+            float dist = XZ(p - pos).magnitude;
+            if (dist >= bestDist) continue;
+            best = id;
+            bestPos = p;
+            bestDist = dist;
+            bestRot = GetInst(ot.GetProperty("Rotation", AnyInst), o) is Vector3 r ? r : Vector3.zero;
+        }
+        if (best == null) return;
+        bool registry;
+        Transform ship = DynamicTransform(best, out registry);
+        if (ship == null)
+        {
+            // 배가 장면에 없으면(가라앉아 사라짐) 활주로도 없다. 장면 목록을 못 읽으면 예전처럼 저장 위치에 그린다.
+            if (registry)
+            {
+                airport.Hidden = true;
+                nextMapStarts = Mathf.Min(nextMapStarts, Time.realtimeSinceStartup + 2f);
+            }
+            return;
+        }
+        Quaternion inv = Quaternion.Inverse(Quaternion.Euler(bestRot));
+        airport.Anchor = ship;
+        airport.Local = inv * (pos - bestPos);
+        airport.LocalForward = inv * (Quaternion.Euler(rot) * Vector3.forward);
+    }
+
+    // DynamicObjectScript (게임 내부): 출발 위치가 옮기는 물체 목록. 저장할 때는 TransformToTrack 의 자세를 쓴다.
+    internal static Func<string, Transform> DynamicTransformForTests;
+
+    Transform DynamicTransform(string id, out bool registry)
+    {
+        if (DynamicTransformForTests != null)
+        {
+            registry = true;
+            return DynamicTransformForTests(id);
+        }
+        if (!dynReflected)
+        {
+            dynReflected = true;
+            Type dyn = FindType("Assets.Scripts.DynamicObjectScript");
+            if (dyn != null)
+            {
+                pDynRegistered = dyn.GetProperty("RegisteredDynamicObjectScripts", AnyStatic);
+                fDynId = dyn.GetField("Id", AnyInst);
+                fDynTrack = dyn.GetField("TransformToTrack", AnyInst);
+            }
+        }
+        var list = fDynId != null ? GetStatic(pDynRegistered) as IEnumerable : null;
+        registry = list != null;
+        if (list == null) return null;
+        foreach (object o in list)
+        {
+            var c = o as Component;
+            if (c == null || !(fDynId.GetValue(c) is string s) || s != id) continue;
+            var track = fDynTrack != null ? fDynTrack.GetValue(c) as Transform : null;
+            return track != null ? track : c.transform;
+        }
+        return null;
+    }
+
+    // 지도와 월드 맵을 그리기 직전에 부른다. 배는 FixedUpdate 에서 움직이니 같은 프레임에 그려지는 배와 같은 자리다.
+    void TrackAirports()
+    {
+        Vector3 offset = Vector3.zero;
+        bool haveOffset = false;
+        for (int i = 0; i < airports.Count; i++)
+        {
+            Airport a = airports[i];
+            if (ReferenceEquals(a.Anchor, null)) continue;
+            if (a.Anchor == null)
+            {
+                a.Hidden = true;
+                airports[i] = a;
+                nextMapStarts = Mathf.Min(nextMapStarts, Time.realtimeSinceStartup + 2f);
+                continue;
+            }
+            if (!haveOffset)
+            {
+                haveOffset = true;
+                try { offset = FlightHudServiceProvider.Instance.GameWorld.FloatingOriginOffset; } catch (Exception) { }
+            }
+            Quaternion q = a.Anchor.rotation;
+            a.Hidden = !a.Anchor.gameObject.activeInHierarchy;
+            a.Position = XZ(a.Anchor.position + q * a.Local + offset);
+            Vector3 f = q * a.LocalForward;
+            if (f.x * f.x + f.z * f.z > 0.01f) a.Heading = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+            airports[i] = a;
+        }
     }
 
     void LayoutMap(Vector2 player)
@@ -180,6 +299,7 @@ public partial class FlightHud
 
     void BuildMap(Color color)
     {
+        if (cfg.MapAirports) TrackAirports();
         LayoutMap(XZ(ac.GlobalPosition));
         mapVisible = true;
         DrawMapFrame(color);
@@ -196,9 +316,8 @@ public partial class FlightHud
             mapMaterial = new Material(Canvas.GetDefaultCanvasMaterial()) { hideFlags = HideFlags.HideAndDontSave };
         bool ready = !terrainFailed && chart != null && chart.Covers(map.Player, map.Radius);
         mapMaterial.mainTexture = ready ? chart.Texture : Texture2D.whiteTexture;
-        if (!mapMaterial.SetPass(0)) return;
-        GL.PushMatrix();
-        GL.LoadPixelMatrix(0f, W, 0f, H);
+        if (!PSetPass(mapMaterial)) return;
+        PPushPixel();
         float mapGlitch = ExternalGlitchLevel;
         if (mapGlitch > 0.01f)
         {
@@ -206,37 +325,38 @@ public partial class FlightHud
         }
         else
         {
-            GL.Begin(GL.QUADS);
-            GL.Color(ready ? Color.white : (Color)TerrainChart.Ocean);
+            PBegin();
+            PColor(ready ? Color.white : (Color)TerrainChart.Ocean);
             ChartCorner(new Vector2(-1, -1), ready);
             ChartCorner(new Vector2(-1, 1), ready);
             ChartCorner(new Vector2(1, 1), ready);
             ChartCorner(new Vector2(1, -1), ready);
-            GL.End();
+            PEnd();
         }
         if (cfg.MapWxr) DrawMapWeatherBackground();
         if (mapGlitch > 0.01f) DrawMapDigitalGlitchOverlay(mapGlitch);
         Rect bar = RangeBar();
         mapMaterial.mainTexture = Texture2D.whiteTexture;
-        if (mapMaterial.SetPass(0))
+        if (PSetPass(mapMaterial))
         {
-            GL.Begin(GL.QUADS);
-            GL.Color((Color)TerrainChart.Ocean);
-            GL.Vertex3(bar.xMin, H - bar.yMax, 0);
-            GL.Vertex3(bar.xMin, H - bar.yMin, 0);
-            GL.Vertex3(bar.xMax, H - bar.yMin, 0);
-            GL.Vertex3(bar.xMax, H - bar.yMax, 0);
-            GL.End();
+            PBegin();
+            PColor((Color)TerrainChart.Ocean);
+            PTex(0f, 0f);
+            PVertex(bar.xMin, H - bar.yMax);
+            PVertex(bar.xMin, H - bar.yMin);
+            PVertex(bar.xMax, H - bar.yMin);
+            PVertex(bar.xMax, H - bar.yMax);
+            PEnd();
         }
-        GL.PopMatrix();
+        PPop();
     }
 
     void ChartCorner(Vector2 corner, bool ready)
     {
         Vector2 uv = ready ? map.Uv(corner, chart.Center, chart.Span) : Vector2.zero;
         Vector2 p = map.Center + corner * map.Half;
-        GL.TexCoord2(uv.x, uv.y);
-        GL.Vertex3(p.x, p.y, 0f);
+        PTex(uv.x, uv.y);
+        PVertex(p.x, p.y);
     }
 
     void DrawMapFrame(Color color)
@@ -277,10 +397,13 @@ public partial class FlightHud
             half * 2f, BarHeight(map.Half));
     }
 
+    // VR 에서는 월드 맵(W, 마우스 전용)을 열 수 없으니 범위 칸만 둔다.
+    int RangeCellCount { get { return hmdView ? MapRanges.Length : MapRanges.Length + 1; } }
+
     Rect RangeCell(int i)
     {
         Rect bar = RangeBar();
-        float unit = bar.width / 8f;
+        float unit = bar.width / RangeCellCount;
         return new Rect(bar.x + i * unit, bar.y, unit, bar.height);
     }
 
@@ -311,15 +434,17 @@ public partial class FlightHud
         faint.a *= 0.46f;
         Rect bar = RangeBar();
         Box(bar.xMin, bar.yMin, bar.xMax, bar.yMax, w, faint);
-        for (int i = 0; i <= MapRanges.Length; i++)
+        for (int i = 0; i < RangeCellCount; i++)
         {
             Rect cell = RangeCell(i);
             bool world = i == MapRanges.Length;
             bool selected = !world && cfg.MapRange == MapRanges[i];
+            bool pointed = hmdView && i == vrMapHover;   // VR 손 포인터가 가리키는 칸
             if (i > 0) Line(G(cell.x, cell.yMin), G(cell.x, cell.yMax), w, faint, false);
             if (selected) Box(cell.xMin, cell.yMin, cell.xMax, cell.yMax, 1.65f * w, ink);
+            if (pointed) Box(cell.xMin + w, cell.yMin + w, cell.xMax - w, cell.yMax - w, 2.4f * w, Color.white);
             Label(G(cell.center.x, cell.center.y), world ? "W" : i == 0 ? "A" : RangeNames[i], Mathf.RoundToInt(cell.height * 0.55f),
-                TextAnchor.MiddleCenter, world ? RouteInk : selected ? Color.white : ink, false, cell.width - 4f * w);
+                TextAnchor.MiddleCenter, world ? RouteInk : selected || pointed ? Color.white : ink, false, cell.width - 4f * w);
         }
     }
 
@@ -344,6 +469,7 @@ public partial class FlightHud
         runwayLabels.Clear();
         foreach (var site in airports)
         {
+            if (site.Hidden) continue;
             Vector2 p = map.Offset(site.Position - map.Player);
             if (!map.Contains(p, 9f * s)) continue;
             Vector2 along = map.Direction(site.Heading), side = new Vector2(along.y, -along.x);

@@ -57,11 +57,14 @@ internal class SpStormBridge
     PropertyInfo pEngThrottle, pEngHealth, pEngDestroyed;
     PropertyInfo pCtrlPitch, pCtrlRoll, pCtrlYaw;
 
-    // CameraManagerScript
+    // CameraManagerScript & XRCameraManagerScript (VR)
     Type tCamMgr;
-    PropertyInfo pCamInst, pCamMain, pCamActiveCtrl;
+    PropertyInfo pCamInst, pCamMain, pCamActiveCtrl, pCamXrMgr;
+    FieldInfo fXrCamInst;
+    PropertyInfo pXrCamEnabled, pXrCamMain;
     MethodInfo cockpitLookup;
     FieldInfo fCamActiveCtrl;
+    public bool IsXrActive { get; private set; }
 
     // Optional FlightHUD external glitch & weather radar integration (late-bound, zero compile-time dependency)
     bool flightHudResolved;
@@ -190,16 +193,24 @@ internal class SpStormBridge
         }
         else missingNotes.Add("AircraftControls");
 
-        // CameraManagerScript
+        // CameraManagerScript & XRCameraManagerScript (VR)
         tCamMgr = GameUi.FindType("Assets.Scripts.Levels.Camera.CameraManagerScript");
         if (tCamMgr != null)
         {
             pCamInst = tCamMgr.GetProperty("Instance", AnyStatic);
             pCamMain = tCamMgr.GetProperty("MainCamera", AnyInst);
+            pCamXrMgr = tCamMgr.GetProperty("XRCameraManager", AnyInst);
             cockpitLookup = tCamMgr.GetMethod("GetCurrentCockpitCamera", AnyInst);
             pCamActiveCtrl = tCamMgr.GetProperty("Controller", AnyInst)
                 ?? tCamMgr.GetProperty("CurrentCameraController", AnyInst);
             fCamActiveCtrl = tCamMgr.GetField("_currentCameraController", AnyInst);
+        }
+        var tXrCam = GameUi.FindType("Assets.Scripts.XR.XRCameraManagerScript");
+        if (tXrCam != null)
+        {
+            fXrCamInst = tXrCam.GetField("_instance", AnyStatic);
+            pXrCamEnabled = tXrCam.GetProperty("XrCamerasEnabled", AnyInst);
+            pXrCamMain = tXrCam.GetProperty("MainCamera", AnyInst);
         }
 
         // AudioStore mixer groups
@@ -967,7 +978,8 @@ internal class SpStormBridge
     public Camera GetMainCamera(out bool isCockpitOrFirstPerson)
     {
         isCockpitOrFirstPerson = false;
-        if (pCamInst != null && pCamMain != null)
+        IsXrActive = false;
+        if (pCamInst != null)
         {
             try
             {
@@ -984,11 +996,60 @@ internal class SpStormBridge
                             ctrl == cockpitLookup?.Invoke(mgr, null))
                             isCockpitOrFirstPerson = true;
                     }
-                    var cam = pCamMain.GetValue(mgr, null) as Camera;
-                    if (cam != null) return cam;
+                    if (pCamXrMgr != null && pXrCamEnabled != null && pXrCamMain != null)
+                    {
+                        var xrMgr = pCamXrMgr.GetValue(mgr, null) as UnityEngine.Object;
+                        if (xrMgr != null)
+                        {
+                            object en = pXrCamEnabled.GetValue(xrMgr, null);
+                            if (en is bool && (bool)en)
+                            {
+                                var xrCam = pXrCamMain.GetValue(xrMgr, null) as Camera;
+                                if (xrCam != null)
+                                {
+                                    IsXrActive = true;
+                                    if (ctrl == null) isCockpitOrFirstPerson = true;
+                                    return xrCam;
+                                }
+                            }
+                        }
+                    }
+                    if (pCamMain != null)
+                    {
+                        var cam = pCamMain.GetValue(mgr, null) as Camera;
+                        if (cam != null && cam.isActiveAndEnabled) return cam;
+                    }
                 }
             }
             catch (Exception) { }
+        }
+        if (fXrCamInst != null && pXrCamEnabled != null && pXrCamMain != null)
+        {
+            try
+            {
+                var xrMgr = fXrCamInst.GetValue(null) as UnityEngine.Object;
+                if (xrMgr != null)
+                {
+                    object en = pXrCamEnabled.GetValue(xrMgr, null);
+                    if (en is bool && (bool)en)
+                    {
+                        var xrCam = pXrCamMain.GetValue(xrMgr, null) as Camera;
+                        if (xrCam != null)
+                        {
+                            IsXrActive = true;
+                            isCockpitOrFirstPerson = true;
+                            return xrCam;
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+        Camera active = GameUi.ActiveMainCamera;
+        if (active != null)
+        {
+            IsXrActive = active.stereoEnabled || GameUi.HmdActive;
+            return active;
         }
         return Camera.main;
     }

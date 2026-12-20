@@ -18,7 +18,7 @@ public static class WutheringTidesBatch
     const string ModAuthor = "Segrene";
     const string ModDescription = "High-performance 3D GPU Gerstner ocean waves, whitecaps, lightning reflections, and near-surface buoyancy for SimplePlanes. Links automatically with WutheringWinds weather and ViewDistance horizon range while bypassing vanilla planar reflection passes.";
     const int ModVersionMajor = 1;
-    const int ModVersionMinor = 0;
+    const int ModVersionMinor = 1;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     const string WorkshopTitle = "WutheringTides";

@@ -18,7 +18,7 @@ public static class AceCameraBatch
     const string ModAuthor = "Segrene";
     const string ModDescription = "Start flights in Ace Camera and customize manual view cycling. Includes optional first-person motion, chase profiles, horizon leveling, auto-recenter, speed/G dynamic FOV and Target Hold padlock.";
     const int ModVersionMajor = 1;
-    const int ModVersionMinor = 5;
+    const int ModVersionMinor = 6;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     const string WorkshopTitle = "AceCamera";

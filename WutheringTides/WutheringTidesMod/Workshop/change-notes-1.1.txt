@@ -1,0 +1,4 @@
+WutheringTides 1.1 - PC VR support
+
+Added stereo ocean rendering, reflections, foam and storm lighting for headset cameras.
+Use the shared VR tablet to browse mods, scroll through settings and adjust brightness. The same download works on desktop and in PC VR.

@@ -314,6 +314,37 @@ public static class TidesGpuTests
 
         UnityEngine.Object.DestroyImmediate(hull);
         CheckDayStorm(cam, ocean);
+
+        // 8. Verify Single Pass Instanced (STEREO_INSTANCING_ON) is retained in the built .spmod bundle AND compiles cleanly for both passes
+        var bundleKw = sourceMat.shader.keywordSpace.FindKeyword("STEREO_INSTANCING_ON");
+        Check(bundleKw.isValid, "built .spmod Ocean.shader retains STEREO_INSTANCING_ON keyword variant");
+
+        var assetShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/WutheringTides/Ocean.shader");
+        bool hasStereoForward = false, hasStereoShadow = false;
+        var shaderData = assetShader != null ? ShaderUtil.GetShaderData(assetShader) : null;
+        if (shaderData != null && shaderData.ActiveSubshader != null)
+        {
+            var pass0 = shaderData.ActiveSubshader.GetPass(0);
+            var v0 = pass0.CompileVariant(UnityEditor.Rendering.ShaderType.Vertex, new[] { "STEREO_INSTANCING_ON" },
+                UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, false);
+            var f0 = pass0.CompileVariant(UnityEditor.Rendering.ShaderType.Fragment, new[] { "STEREO_INSTANCING_ON" },
+                UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, false);
+            hasStereoForward = v0.Success && f0.Success;
+
+            var pass1 = shaderData.ActiveSubshader.GetPass(1);
+            var v1 = pass1.CompileVariant(UnityEditor.Rendering.ShaderType.Vertex, new[] { "STEREO_INSTANCING_ON" },
+                UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, false);
+            var f1 = pass1.CompileVariant(UnityEditor.Rendering.ShaderType.Fragment, new[] { "STEREO_INSTANCING_ON" },
+                UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, false);
+            hasStereoShadow = v1.Success && f1.Success;
+        }
+        Check(hasStereoForward && hasStereoShadow, "Ocean.shader compiles STEREO_INSTANCING_ON D3D11 Forward & ShadowCaster variants cleanly");
+        var stereoMat = new Material(sourceMat);
+        stereoMat.EnableKeyword("STEREO_INSTANCING_ON");
+        Check(stereoMat.IsKeywordEnabled("STEREO_INSTANCING_ON") && stereoMat.shader.isSupported,
+            "Ocean.mat accepts STEREO_INSTANCING_ON keyword without fallback");
+        UnityEngine.Object.DestroyImmediate(stereoMat);
+
         ocean.Dispose();
         cam.targetTexture.Release();
         bundle.Unload(false);

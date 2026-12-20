@@ -1,0 +1,4 @@
+FlightHUD 1.23 - PC VR support
+
+Added a headset HUD with stereo route guidance, a moving map and a touch-style waypoint editor. Lightning interference can distort guidance and flash false STALL and PULL UP warnings in desktop and VR views.
+Use the shared VR tablet to browse mods, scroll through settings and adjust brightness. The same download works on desktop and in PC VR.

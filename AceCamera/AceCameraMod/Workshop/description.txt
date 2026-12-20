@@ -1,7 +1,12 @@
 [h1]AceCamera[/h1]
 Adds a fighter-style third-person flight camera ([b]Ace Camera[/b]) inspired by Ace Combat 8. Unlike the game's Chase View, it returns behind your aircraft after you look around, lets you dial down or tune follow inertia, blends toward your flight path at high AoA, expands FOV with speed and G, optionally keeps the horizon level, and tracks your selected target on demand.
 
-[h2]New in 1.5 - Choose your starting view and camera cycle[/h2]
+[h2]1.6 - PC VR support[/h2]
+Open AceCamera on the VR kneeboard to adjust camera profiles. The headset controls your view in VR. Dynamic FOV and added first-person camera motion stay off in the headset.
+
+On the shared VR tablet, select a mod from the list to open its settings. Use [b]LIST[/b] to return, [b]NIGHT[/b] to dim the tablet and [b]BRT + / -[/b] to fine-tune brightness. After hiding it in flight, press [b]B[/b] and select [b]MOD TABLET[/b].
+
+[h2]Choose your starting view and camera cycle[/h2]
 Open [b]CAM[/b] and expand [b]View cycle & first person[/b].
 [list]
 [*]Enable [b]Start flights in Ace Camera[/b] to enter the chase camera automatically without changing the game's saved default.

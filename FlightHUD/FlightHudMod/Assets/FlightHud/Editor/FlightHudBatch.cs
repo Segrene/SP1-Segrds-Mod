@@ -152,6 +152,10 @@ public static class FlightHudBatch
         var go = GameObject.Find(ObjectName);
         if (go == null) throw new Exception("Scene object not found: " + ObjectName);
 
+        // VR headset overlay shader travels with the saved object (disabled MeshRenderer carrier).
+        FlightHudAssets.Attach(go);
+        if (!EditorSceneManager.SaveScene(go.scene, ScenePath)) throw new Exception("Scene save failed");
+
         var winType = FindType("Jundroo.ModTools.Editor.ModBuilderWindow");
         var platformType = FindType("Jundroo.ModTools.Core.ModTargetPlatform");
         var pluginBase = FindType("Jundroo.ModTools.Editor.ModBuilderWindowPlugin");
@@ -199,11 +203,20 @@ public static class FlightHudBatch
         Call(win, winType, "StartCreatingMod");
         Debug.Log("[FlightHudBatch] Mod started, in work = " + Get(win, winType, "_modInWork"));
 
-        // "Save Selected Scene Objects" button.
+        // "Save Selected Scene Objects" button. Drop the earlier manifest entry first: in batch mode ModTools cancels its
+        // "Overwrite Existing Objects?" dialog and would keep the old exported prefab (without the HMD shader carrier).
+        var objects = (IList)Get(win, winType, "_gameObjects");
+        for (int i = objects.Count - 1; i >= 0; i--)
+            if ((string)objects[i].GetType().GetField("Name").GetValue(objects[i]) == ObjectName)
+                objects.RemoveAt(i);
         Selection.activeGameObject = go;
         Call(win, winType, "SaveSelectedSceneObjects");
         var saved = (IEnumerable)Get(win, winType, "_gameObjects");
         Debug.Log("[FlightHudBatch] Saved game objects: " + string.Join(", ", saved.Cast<object>().Select(o => o.GetType().GetField("Name").GetValue(o))));
+        var prefabs = AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/_ModAssets_" }).Select(AssetDatabase.GUIDToAssetPath).ToArray();
+        var deps = AssetDatabase.GetDependencies(prefabs);
+        Debug.Log("[FlightHudBatch] Exported prefabs: " + string.Join(", ", prefabs) + "; HMD shader included: " + deps.Contains(FlightHudAssets.ShaderPath));
+        if (!deps.Contains(FlightHudAssets.ShaderPath)) throw new Exception("HMD overlay shader missing from the exported prefab");
 
         // "Save Mod (...)" == CompleteAndSaveMod(platform, ...), reproduced without SaveFilePanel.
         var platform = Enum.Parse(platformType, platformName);

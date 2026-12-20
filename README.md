@@ -10,12 +10,12 @@ Six standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is 
 
 | Mod | Version | Scope | Links | Summary |
 | --- | --- | --- | --- | --- |
-| **WutheringWinds** | 1.0 (first release) | Weather | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringWinds.spmod) | Fly through layered clouds, local rain and thunderheads with wind shear, turbulence and adjustable lightning effects. |
-| **WutheringTides** | 1.0 (first release) | Ocean | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringTides.spmod) | GPU waves, whitecaps, moving ship decks and optional wave buoyancy. Auto mode follows WutheringWinds. |
-| **AceCamera** | 1.5 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Start flights in Ace Camera and skip selected views when cycling manually. Includes optional cockpit and aircraft camera motion, customizable chase profiles, dynamic FOV and Target Hold. |
-| **FlightHUD** | 1.22 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Pair with WutheringWinds for storm cells, wind and lightning alerts on the HUD and weather radar on the minimap and World Map. Optionally hide dynamic FT labels while the HUD is visible. Includes route guidance, flight instruments and combat displays. |
+| **WutheringWinds** | 1.1 | Weather | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringWinds.spmod) | Fly through layered clouds, local rain and thunderheads with wind shear, turbulence and adjustable lightning effects. |
+| **WutheringTides** | 1.1 | Ocean | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringTides.spmod) | GPU waves, whitecaps, moving ship decks and optional wave buoyancy. Auto mode follows WutheringWinds. |
+| **AceCamera** | 1.6 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Start flights in Ace Camera and skip selected views when cycling manually. Includes optional cockpit and aircraft camera motion, customizable chase profiles, dynamic FOV and Target Hold. |
+| **FlightHUD** | 1.23 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Pair with WutheringWinds for storm cells, wind and lightning alerts on the HUD and weather radar on the minimap and World Map. Optionally hide dynamic FT labels while the HUD is visible. Includes route guidance, flight instruments and combat displays. |
 | **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
-| **ViewDistance** | 1.11 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | ModUI 1.6 keeps the button and window visible with F9. Press Insert to hide or restore both. Adjust island loading, camera range, fog, sea surface, terrain detail and LOD. |
+| **ViewDistance** | 1.12 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | F9 keeps the desktop controls visible. Press Insert to hide or restore them. Adjust island loading, camera range, fog, sea surface, terrain detail and LOD. |
 
 ## Download and Install
 
@@ -26,6 +26,16 @@ Subscribe on **Steam Workshop**, or download the `.spmod` files from [**Releases
 ```
 
 Then enable them from the in-game **Mods** menu and restart SimplePlanes.
+
+## PC VR
+
+FlightHUD, AceCamera, ViewDistance, WutheringWinds and WutheringTides now support desktop and PC VR in the same downloads. Update all five if you use them together. For the separate **SimplePlanes VR** PC game, place the files in `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes VR\Mods\` and enable them there.
+
+- **Kneeboard** — Grab the tablet with either hand or drag the top bar. Tap the percentage to resize it. **DOCK** returns it to your seat. After **HIDE**, press **B** in flight and select **MOD TABLET** above the radial menu.
+- **Settings** — Select a mod from the list. **LIST** returns to your previous position. The right keys scroll the list or settings. **DAY**, **NIGHT** and **BRT + / −** adjust tablet brightness across all pages.
+- **FlightHUD** — In flight, use **MAP** for the moving map, **WORLD** to edit a route and **MOD** for settings. Tap empty ground to add a waypoint, drag a marker to move it or switch to **PAN** to browse without adding points. For precise placement, center the crosshair and use **+ CTR** or **MOVE**. Adjust headset HUD distance and field of view in the FlightHUD menu.
+
+**Flashing lights** — With WutheringWinds, lightning can briefly distort route markers and cause false **STALL** and **PULL UP** indications on desktop and in VR. The planned route stays intact.
 
 ## Weather and ocean
 

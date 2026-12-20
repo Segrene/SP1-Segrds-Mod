@@ -1,7 +1,12 @@
 [h1]View Distance[/h1]
 Set how far you can see in SimplePlanes as a percentage. 100% is the game default; 200% doubles it, 500% loads islands across the archipelago cleanly, and 1000% reaches hundreds of kilometres away.
 
-[b]1.11 - ModUI update[/b]
+[h2]1.12 - PC VR support[/h2]
+Adjust view distance on the VR kneeboard. The mod now distinguishes the main headset camera from nearby cockpit cameras when applying distance and fog settings.
+
+On the shared VR tablet, select a mod from the list to open its settings. Use [b]LIST[/b] to return, [b]NIGHT[/b] to dim the tablet and [b]BRT + / -[/b] to fine-tune brightness. After hiding it in flight, press [b]B[/b] and select [b]MOD TABLET[/b].
+
+[h2]Desktop controls[/h2]
 F9 leaves the View Distance button and window visible. Press Insert to hide both and press it again to restore them. Your view distance settings stay the same.
 
 [h2]What it changes[/h2]

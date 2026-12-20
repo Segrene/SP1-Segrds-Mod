@@ -46,6 +46,7 @@ public static class WutheringTidesTests
         TestStockShipWaveMotionMath();
         TestShipWakeSorter();
         TestCpuPerformanceBudget();
+        TestVrModUiFullMenu();
 
         Debug.Log("[WT TEST] Summary: " + passed + " passed, " + failed + " failed.");
         if (failed > 0) throw new Exception("WutheringTidesTests failed (" + failed + " failures)");
@@ -500,5 +501,174 @@ public static class WutheringTidesTests
         Debug.Log("[WT TEST] CPU Perf (High 8-wave): Step=" + avgStepUs.ToString("0.00") + " us/frame, SampleHeight=" + avgSampleUs.ToString("0.00") + " us/call (sink=" + sink.ToString("0.0") + ")");
         Check(avgStepUs < 150.0, "WaveFieldSolver.Step stays well under 0.15 ms/frame");
         Check(avgSampleUs < 50.0, "WaveFieldSolver.SampleHeight stays well under 0.05 ms/call");
+    }
+
+    // Kit 1.8 VR tablet: tab, full menu on the screen, tab switching between two mods, Hide/Show, Dock, Close, teardown.
+    static void TestVrModUiFullMenu()
+    {
+        const System.Reflection.BindingFlags Inst = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var camGo = new GameObject("VrTestCam");
+        var cam = camGo.AddComponent<Camera>();
+        cam.enabled = true;
+        var wtAsm = typeof(WutheringTides).Assembly;
+        var gameUiType = wtAsm.GetType("SgModUi.GameUi", true);
+        var fVrOverride = gameUiType.GetField("VrOverrideForTests", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        var fCamOverride = gameUiType.GetField("VrCameraOverrideForTests", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        fVrOverride.SetValue(null, (bool?)true);
+        fCamOverride.SetValue(null, cam);
+
+        var go = new GameObject("WT_VrUiTest");
+        object win2 = null, btn2 = null;
+        try
+        {
+            var wt = go.AddComponent<WutheringTides>();
+            object win = typeof(WutheringTides).GetField("win", Inst).GetValue(wt);
+            object btn = typeof(WutheringTides).GetField("btn", Inst).GetValue(wt);
+            var cfg = (WutheringTidesConfig)typeof(WutheringTides).GetField("cfg", Inst).GetValue(wt);
+            var mDraw = typeof(WutheringTides).GetMethod("DrawMenuWindow", Inst);
+            var drawFn = (GUI.WindowFunction)Delegate.CreateDelegate(typeof(GUI.WindowFunction), wt, mDraw);
+            var mBtnSync = btn.GetType().GetMethod("SyncVr");
+            var mWinSync = win.GetType().GetMethod("SyncVr");
+            var fOpen = win.GetType().GetField("Open");
+            Func<object, string, bool, int> syncTab = (b, label, active) => (int)mBtnSync.Invoke(b, new object[] { true, label, true, active, 1f });
+            Action<object, GUI.WindowFunction, int> syncWin = (w, fn, slot) => mWinSync.Invoke(w, new object[] { fn, true, 1f, slot });
+
+            // 1. Tab (slot 8) on a new shared tablet, shown at the dock, mod list on the empty screen
+            Check(syncTab(btn, "WT Auto", false) == 0, "VR tablet tab initializes cleanly");
+            var root = GameObject.Find("SgModUi_VrTabletRoot");
+            Check(root != null, "shared SgModUi_VrTabletRoot created");
+            Transform tablet = root != null ? root.transform.Find("SgModUi_VrTablet") : null;
+            Transform pill = root != null ? root.transform.Find("Pill") : null;
+            Transform dock = root != null ? root.transform.Find("Dock") : null;
+            Transform tab8 = tablet != null ? tablet.Find("Frame/Screen/Home/Directory/Viewport/Content/Tab_08") : null;
+            Transform home = tablet != null ? tablet.Find("Frame/Screen/Home") : null;
+            Check(tab8 != null && tab8.GetComponent<UnityEngine.UI.Button>() != null, "tab Tab_08 created on the tablet");
+            Check(tablet != null && tablet.gameObject.activeSelf && pill != null && !pill.gameObject.activeSelf, "tablet starts shown (pill hidden)");
+            Check(dock != null && (tablet.localPosition - dock.localPosition).sqrMagnitude < 1e-8f, "tablet starts at its dock pose");
+            Check(home != null && home.gameObject.activeSelf, "mod list shown while no window is open");
+            var frameCanvas = tablet.Find("Frame").GetComponent<Canvas>();
+            Check(frameCanvas.renderMode == RenderMode.WorldSpace && Mathf.Abs(tablet.Find("Frame").lossyScale.x - 0.00048f) < 1e-6f,
+                "tablet frame is a WorldSpace canvas at 0.48 mm per pixel");
+            Vector3 eyeLocal = tablet.InverseTransformPoint(cam.transform.position);
+            Check(eyeLocal.z < -0.1f, "tablet front faces the camera (eye local z " + eyeLocal.z.ToString("0.00") + ")");
+
+            // Tap the tab while the window is closed -> Clicked
+            tab8.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Check(syncTab(btn, "WT Auto", false) == 1, "tapping a closed mod's tab fires ScreenButton.Clicked");
+
+            // 2. Open the full WutheringTides menu on the tablet screen
+            float originalHeight = cfg.WaveHeightScale, originalFoam = cfg.FoamAmount;
+            fOpen.SetValue(win, true);
+            syncWin(win, drawFn, 8);
+            syncWin(win, drawFn, 8);
+            var winCanvas = tablet.Find("SgModUi_VrWin_57544944");
+            Check(winCanvas != null && winCanvas.GetComponent<Canvas>() != null && winCanvas.GetComponent<Canvas>().renderMode == RenderMode.WorldSpace,
+                "WutheringTides VR menu builds a WorldSpace canvas on the tablet");
+            var winPanel = winCanvas != null ? winCanvas.Find("Panel") : null;
+            Check(winPanel != null && winPanel.gameObject.activeSelf && !home.gameObject.activeSelf, "selected window fills the screen (mod list hidden)");
+            var sliders = winCanvas.GetComponentsInChildren<UnityEngine.UI.Slider>(false);
+            var buttons = winCanvas.GetComponentsInChildren<UnityEngine.UI.Button>(false);
+            Check(sliders.Length >= 4 && buttons.Length >= 12,
+                "WutheringTides VR full menu exposes sliders & buttons (" + sliders.Length + " sliders, " + buttons.Length + " buttons)");
+            var winRt = winCanvas.GetComponent<RectTransform>();
+            Check(Mathf.Abs(winRt.rect.width - 692f) < 0.5f && Mathf.Abs(winRt.rect.height - 522f) < 0.5f, "window canvas matches the 692x522 screen area");
+            var footer = winPanel.Find("FooterArea");
+            Check(footer != null && footer.gameObject.activeSelf, "footer row pinned below the scrolling body");
+
+            Check(cfg.WaveHeightScale == originalHeight && cfg.FoamAmount == originalFoam, "opening the tablet preserves ocean controls");
+            // 3. Slider drag updates the config
+            float beforeHgt = cfg.WaveHeightScale;
+            sliders[0].value = 155f;
+            syncWin(win, drawFn, 8);
+            Check(Mathf.Abs(cfg.WaveHeightScale - 155f) < 0.01f && !Mathf.Approximately(beforeHgt, cfg.WaveHeightScale),
+                "VR slider drag updates WutheringTidesConfig.WaveHeightScale");
+
+            // 4. A second mod (slot 9) on the same tablet: its tab sorts after Tab_08, opening it switches the screen
+            var sbType = wtAsm.GetType("SgModUi.ScreenButton", true);
+            var mwType = wtAsm.GetType("SgModUi.ModWindow", true);
+            btn2 = Activator.CreateInstance(sbType, new object[] { 9 });
+            win2 = Activator.CreateInstance(mwType, new object[] { 0x7E570009, "Second mod" });
+            GUI.WindowFunction emptyFn = id => { };
+            Check(syncTab(btn2, "Second", false) == 0, "second mod's tab joins the tablet");
+            Transform tab9 = tablet.Find("Frame/Screen/Home/Directory/Viewport/Content/Tab_09");
+            Check(tab9 != null && tab9.GetSiblingIndex() > tab8.GetSiblingIndex(), "tabs sorted by slot");
+            var list = tablet.Find("Frame/ScrollKeys/List").GetComponent<UnityEngine.UI.Button>();
+            list.onClick.Invoke();
+            syncWin(win, drawFn, 8);
+            Check(tab9.gameObject.activeInHierarchy && !winPanel.gameObject.activeInHierarchy,
+                "LIST shows registered mods without closing settings");
+            tab9.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Check(syncTab(btn2, "Second", false) == 1, "tapping the second tab asks to open its window");
+            fOpen.SetValue(win2, true);
+            syncWin(win2, emptyFn, 9);
+            syncTab(btn, "WT Auto", true);
+            syncWin(win, drawFn, 8);
+            var win2Canvas = tablet.Find("SgModUi_VrWin_7E570009");
+            Check(win2Canvas != null && win2Canvas.Find("Panel").gameObject.activeSelf && !winPanel.gameObject.activeSelf,
+                "opening the second window shows it and hides WutheringTides' screen");
+            Check(winCanvas.gameObject.activeSelf, "the unselected window stays open (canvas active, panel hidden)");
+            list.onClick.Invoke();
+            syncWin(win2, emptyFn, 9);
+            Check(tab8.gameObject.activeInHierarchy, "LIST restores the first mod entry");
+            tab8.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Check(syncTab(btn, "WT Auto", true) == 0, "tapping an open mod's tab only selects it (no toggle)");
+            syncWin(win, drawFn, 8);
+            syncWin(win2, emptyFn, 9);
+            Check(winPanel.gameObject.activeSelf && !win2Canvas.Find("Panel").gameObject.activeSelf, "selecting Tab_08 brings WutheringTides back");
+
+            // 5. Hide folds the tablet to the pill, the pill brings it back at the dock
+            tablet.Find("Frame/Header/BtnHide").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            syncTab(btn, "WT Auto", true);
+            Check(!tablet.gameObject.activeSelf && pill.gameObject.activeSelf, "Hide folds the tablet away and shows the MOD TABLET pill");
+            tablet.localPosition += new Vector3(0.1f, 0.05f, 0f);
+            pill.Find("BtnShow").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            syncTab(btn, "WT Auto", true);
+            Check(tablet.gameObject.activeSelf && !pill.gameObject.activeSelf && (tablet.localPosition - dock.localPosition).sqrMagnitude < 1e-8f,
+                "the pill shows the tablet again at the dock");
+
+            // 6. Dock returns a moved tablet
+            tablet.localPosition += new Vector3(-0.2f, 0.1f, 0.05f);
+            tablet.localRotation = Quaternion.Euler(10f, 30f, 0f);
+            tablet.Find("Frame/Header/BtnDock").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Check((tablet.localPosition - dock.localPosition).sqrMagnitude < 1e-8f && Quaternion.Angle(tablet.localRotation, dock.localRotation) < 0.01f,
+                "Dock puts the tablet back");
+
+            // 7. Footer Close closes the window; the screen falls back to the mod list
+            UnityEngine.UI.Button closeBtn = null;
+            foreach (var b in winCanvas.GetComponentsInChildren<UnityEngine.UI.Button>(false))
+            {
+                var txt = b.GetComponentInChildren<UnityEngine.UI.Text>();
+                if (txt != null && txt.text == "Close") closeBtn = b;
+            }
+            Check(closeBtn != null, "VR footer has a Close button");
+            closeBtn.onClick.Invoke();
+            syncWin(win, drawFn, 8);
+            syncTab(btn, "WT Auto", (bool)fOpen.GetValue(win));
+            Check(!(bool)fOpen.GetValue(win) && !winCanvas.gameObject.activeSelf && home.gameObject.activeSelf,
+                "Close shuts the window and shows the mod list");
+
+            // 8. Clean VR teardown (the tablet goes when the last tab and window go)
+            mwType.GetMethod("DestroyVr").Invoke(win2, null);
+            sbType.GetMethod("DestroyVr").Invoke(btn2, null);
+            Check(GameObject.Find("SgModUi_VrTabletRoot") != null, "tablet stays while another mod still uses it");
+            win.GetType().GetMethod("DestroyVr").Invoke(win, null);
+            btn.GetType().GetMethod("DestroyVr").Invoke(btn, null);
+            Check(GameObject.Find("SgModUi_VrTabletRoot") == null, "VR tablet tears down cleanly");
+        }
+        finally
+        {
+            try
+            {
+                if (win2 != null) win2.GetType().GetMethod("DestroyVr").Invoke(win2, null);
+                if (btn2 != null) btn2.GetType().GetMethod("DestroyVr").Invoke(btn2, null);
+            }
+            catch (Exception) { }
+            var leftover = GameObject.Find("SgModUi_VrTabletRoot");
+            if (leftover != null) UnityEngine.Object.DestroyImmediate(leftover);
+            fVrOverride.SetValue(null, null);
+            fCamOverride.SetValue(null, null);
+            UnityEngine.Object.DestroyImmediate(go);
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
     }
 }

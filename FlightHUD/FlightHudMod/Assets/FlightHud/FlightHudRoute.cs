@@ -35,7 +35,7 @@ public partial class FlightHud
         while (true)
         {
             yield return end;
-            if (worldOpen || !routeVisible || builtFrame != Time.frameCount || routeSegs.Count == 0) continue;
+            if (hmdView || worldOpen || !routeVisible || builtFrame != Time.frameCount || routeSegs.Count == 0) continue;   // VR 은 HMD 메시에 넣는다
             DrawSegsPixel(routeSegs);
             if (routeLabels.Count != 0) DrawRouteLabels();
         }
@@ -119,7 +119,14 @@ public partial class FlightHud
     // neither endpoint lies on screen.
     static bool ClipRouteLine(Rect rect, ref Vector2 a, ref Vector2 b)
     {
-        float start = 0, end = 1;
+        float start, end;
+        return ClipRouteSpan(rect, ref a, ref b, out start, out end);
+    }
+
+    static bool ClipRouteSpan(Rect rect, ref Vector2 a, ref Vector2 b, out float start, out float end)
+    {
+        start = 0f;
+        end = 1f;
         Vector2 d = b - a;
         if (!ClipAxis(a.x, d.x, rect.xMin, rect.xMax, ref start, ref end) ||
             !ClipAxis(a.y, d.y, rect.yMin, rect.yMax, ref start, ref end)) return false;
@@ -129,16 +136,16 @@ public partial class FlightHud
     }
 
     // The route is independent of aircraft fading, panel cutouts and instrument masks.
-    void RouteStroke(Vector2 a, Vector2 b, float width, Color color)
+    void RouteStroke(Vector2 a, Vector2 b, float width, Color color, float invZA = 0f, float invZB = 0f)
     {
         if (color.a <= 0.003f) return;
-        routeSegs.Add(new Seg { A = a, B = b, W = width, CA = color, CB = color });
+        routeSegs.Add(new Seg { A = a, B = b, W = width, CA = color, CB = color, InvZA = invZA, InvZB = invZB });
     }
 
-    void RouteMarker(Vector2 center, float radius, float width, Color color)
+    void RouteMarker(Vector2 center, float radius, float width, Color color, float invZ = 0f)
     {
         for (int i = 1; i < smallCircle.Length; i++)
-            RouteStroke(center + smallCircle[i - 1] * radius, center + smallCircle[i] * radius, width, color);
+            RouteStroke(center + smallCircle[i - 1] * radius, center + smallCircle[i] * radius, width, color, invZ, invZ);
     }
 
     void BuildMapRoute()
@@ -169,8 +176,12 @@ public partial class FlightHud
         if (za < near) a = Vector3.Lerp(a, b, (near - za) / (zb - za));
         else if (zb < near) b = Vector3.Lerp(b, a, (near - zb) / (za - zb));
         Vector2 start = projCam.WorldToScreenPoint(a), end = projCam.WorldToScreenPoint(b);
-        if (ClipRouteLine(projCam.pixelRect, ref start, ref end))
-            RouteStroke(start, end, width * S, color);
+        float t0, t1;
+        if (!ClipRouteSpan(projCam.pixelRect, ref start, ref end, out t0, out t1)) return;
+        // Screen-space clipping is linear in reciprocal camera depth, including
+        // the endpoints just moved onto the near plane. Zero denotes the HUD plane.
+        float ia = 1f / Mathf.Max(near, za), ib = 1f / Mathf.Max(near, zb);
+        RouteStroke(start, end, width * S, color, Mathf.Lerp(ia, ib, t0), Mathf.Lerp(ia, ib, t1));
     }
 
     void BuildRoute()
@@ -217,12 +228,12 @@ public partial class FlightHud
             Vector3 p = projCam.WorldToScreenPoint(point);
             if (p.z < 1 || !projCam.pixelRect.Contains(p)) continue;
             Color markerInk = route.PointPassed(i) ? PassedInk : ink;
-            RouteMarker(p, 7f * S, 1.7f * S, markerInk);
+            RouteMarker(p, 7f * S, 1.7f * S, markerInk, 1f / p.z);
             float dy = p.y + 32f * S > H ? -19f : 19f;
             routeLabels.Add(new Lbl {
                 P = (Vector2)p + Vector2.up * (dy * S),
                 S = "WP " + WaypointNumbers[i] + "   " + (Vector3.Distance(point, cockpitPos) / 1000f).ToString("0.0", IC) + " km",
-                Size = Mathf.RoundToInt(13 * S), Anchor = TextAnchor.MiddleCenter, C = markerInk
+                Size = Mathf.RoundToInt(13 * S), Anchor = TextAnchor.MiddleCenter, C = markerInk, InvZ = 1f / p.z
             });
         }
         // Only external views mask world guidance. Map symbols always stay visible.

@@ -228,7 +228,7 @@ public partial class FlightHud
         if (tex == null || mapMaterial == null) return;
 
         mapMaterial.mainTexture = tex;
-        if (!mapMaterial.SetPass(0)) return;
+        if (!PSetPass(mapMaterial)) return;
 
         float minX = map.Center.x - map.Half;
         float maxX = map.Center.x + map.Half;
@@ -239,7 +239,7 @@ public partial class FlightHud
         int gTick = glitch > 0.01f ? Mathf.FloorToInt(extGlitchClock * 22f) : 0;
         int gKey = extGlitchSeed ^ (gTick * 265443576);
 
-        GL.Begin(GL.QUADS);
+        PBegin();
         // Render by reflectivity tier (green -> yellow -> red -> magenta -> lightning bloom)
         // so overlapping storm cells naturally merge into continuous weather mosaics.
         for (int pass = 0; pass < 5; pass++)
@@ -266,7 +266,7 @@ public partial class FlightHud
                 EmitClippedMapBlob(p, rPx, minX, maxX, minY, maxY, col);
             }
         }
-        GL.End();
+        PEnd();
     }
 
     static bool GetWxrPassStyle(WxrCell c, int pass, out float radiusScale, out Color col)
@@ -310,7 +310,7 @@ public partial class FlightHud
         }
     }
 
-    static void EmitClippedMapBlob(Vector2 center, float radiusPx, float minX, float maxX, float minY, float maxY, Color col)
+    void EmitClippedMapBlob(Vector2 center, float radiusPx, float minX, float maxX, float minY, float maxY, Color col)
     {
         float x0 = center.x - radiusPx, x1 = center.x + radiusPx;
         float y0 = center.y - radiusPx, y1 = center.y + radiusPx;
@@ -322,11 +322,11 @@ public partial class FlightHud
         float u0 = (cx0 - x0) * invD, u1 = (cx1 - x0) * invD;
         float v0 = (cy0 - y0) * invD, v1 = (cy1 - y0) * invD;
 
-        GL.Color(col);
-        GL.TexCoord2(u0, v0); GL.Vertex3(cx0, cy0, 0f);
-        GL.TexCoord2(u0, v1); GL.Vertex3(cx0, cy1, 0f);
-        GL.TexCoord2(u1, v1); GL.Vertex3(cx1, cy1, 0f);
-        GL.TexCoord2(u1, v0); GL.Vertex3(cx1, cy0, 0f);
+        PColor(col);
+        PTex(u0, v0); PVertex(cx0, cy0);
+        PTex(u0, v1); PVertex(cx0, cy1);
+        PTex(u1, v1); PVertex(cx1, cy1);
+        PTex(u1, v0); PVertex(cx1, cy0);
     }
 
     // ---- Minimap WXR vector overlay (wind flow arrows + lightning discharge pings + wind readout) ----

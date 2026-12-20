@@ -1,0 +1,4 @@
+ViewDistance 1.12 - PC VR support
+
+Updated distance and layer culling for headset cameras. Added stereo diagnostics to Dump info.
+Use the shared VR tablet to browse mods, scroll through settings and adjust brightness. The same download works on desktop and in PC VR.

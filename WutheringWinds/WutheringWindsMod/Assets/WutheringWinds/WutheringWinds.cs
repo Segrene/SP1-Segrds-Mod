@@ -10,7 +10,7 @@
 //     below mod menus depth -10), hiding automatically in F9 screenshot mode and game dialogs.
 //
 // UI / cfg:
-//   Shared ModUi.cs (Kit 1.6, internal SgModUi). Left-bar slot 7 (0 VD, 1 HUD, 2..5 reserved, 6 AceCamera, 7 WW).
+//   Shared ModUi.cs (Kit 1.10, internal SgModUi, Flat OnGUI + VR WorldSpace uGUI). Left-bar slot 7 (0 VD, 1 HUD, 6 AceCamera, 7 WW).
 //   Settings: %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\WutheringWinds\wutheringwinds.cfg (live reload 1 s).
 //   All UI text, cfg comments, and logs are English only. C# 7.3 / Unity 2022.3.9f1.
 using System;
@@ -25,7 +25,7 @@ using SgModUi;
 [DefaultExecutionOrder(300)]
 public class WutheringWinds : MonoBehaviour
 {
-    public const string Version = "1.0";
+    public const string Version = "1.1";
     static readonly CultureInfo IC = CultureInfo.InvariantCulture;
     static WutheringWinds instance;
 
@@ -116,7 +116,7 @@ public class WutheringWinds : MonoBehaviour
     UnityEngine.Object struckAircraft;
     float impactRemaining, impactDuration;
     float viewImmersion, viewDarkness;
-    int alertPhase, outageSeed;
+    int alertPhase, lastVrAlertPhase, outageSeed;
     float outageRemaining;
     int directStrikeCount;
     int aiStrikeCount;
@@ -139,9 +139,9 @@ public class WutheringWinds : MonoBehaviour
     // Sibling overlay component (GUI.depth = 15)
     WutheringWindsOverlay overlayComp;
 
-    // ---------------- UI (SgModUi Kit 1.6, Slot 7) ----------------
+    // ---------------- UI (SgModUi Kit 1.7, Slot 7) ----------------
     readonly ModWindow win = new ModWindow(0x57574E44, "WutheringWinds " + Version) { Width = 360f };
-    readonly ScreenButton btn = new ScreenButton(7);            // 0 VD, 1 HUD, 2..5 reserved, 6 AceCamera, 7 WutheringWinds
+    readonly ScreenButton btn = new ScreenButton(7, "WutheringWinds");            // 0 VD, 1 HUD, 6 AceCamera, 7 WutheringWinds
     readonly Toast toast = new Toast("WutheringWinds", 7);
     readonly NguiBlocker blocker = new NguiBlocker("WutheringWinds", 2);
     Rect menuOpenRect, buttonRect;
@@ -212,6 +212,8 @@ public class WutheringWinds : MonoBehaviour
         UnsubscribeEvents();
         ftEmp.Unsubscribe();
         CleanupFlightState(true);
+        btn.DestroyVr();
+        win.DestroyVr();
         blocker.Destroy();
         GameKeyboard.Release();
     }
@@ -229,6 +231,8 @@ public class WutheringWinds : MonoBehaviour
         weather.Dispose();
         visuals.Dispose();
         audioBank.Dispose();
+        btn.DestroyVr();
+        win.DestroyVr();
         blocker.Destroy();
         GameKeyboard.Release();
         instance = null;
@@ -318,6 +322,7 @@ public class WutheringWinds : MonoBehaviour
         outageRemaining = 0f;
         impactRemaining = viewImmersion = viewDarkness = 0f;
         alertPhase = 0;
+        lastVrAlertPhase = 0;
         lastCockpitTr = null;
         warningActive = false;
         warningRemaining = 0f;
@@ -643,6 +648,16 @@ public class WutheringWinds : MonoBehaviour
             bridge.SetFlightHudStatic(warnProgress, "", 0.12f);
         alertPhase = StormFieldSolver.AlertPhase(cfg, warningActive, impactRemaining, impactDuration);
         if (alertPhase != 0) bridge.SetLightningAlert(alertPhase);
+        if (GameUi.HmdActive)
+        {
+            if (alertPhase != lastVrAlertPhase)
+            {
+                lastVrAlertPhase = alertPhase;
+                if (alertPhase == 1) GameUi.ShowVrMessage("WARNING: STATIC CHARGE", Mathf.Max(1.5f, warningRemaining));
+                else if (alertPhase == 2) GameUi.ShowVrMessage("LIGHTNING STRIKE", Mathf.Clamp(impactRemaining, 2.0f, 4.0f));
+            }
+        }
+        else lastVrAlertPhase = 0;
 
         UpdateStrikeInterference(paused);
         PushFlightHudWeatherRadar();
@@ -748,8 +763,23 @@ public class WutheringWinds : MonoBehaviour
     void LateUpdate()
     {
         bool showUi = !GameUi.HideModUi;
-        blocker.Set(0, showUi && cfg.ShowButton && buttonRect.width > 0f, buttonRect, drawnScale);
-        blocker.Set(1, showUi && win.Open && menuOpenRect.width > 0f, menuOpenRect, drawnScale);
+        if (GameUi.HmdActive)
+        {
+            blocker.HideAll();
+            if (!win.Open) presetOpen = false;
+            float s = Ui.Scale(cfg.UiScale);
+            if (btn.SyncVr(showUi && cfg.ShowButton, "WW", cfg.Enabled, win.Open, s) == ScreenButton.Clicked)
+                win.Toggle();
+            win.SyncVr(DrawMenuWindow, showUi, s, btn.Slot);
+            toast.SyncVr();
+        }
+        else
+        {
+            btn.DestroyVr();
+            win.DestroyVr();
+            blocker.Set(0, showUi && cfg.ShowButton && buttonRect.width > 0f, buttonRect, drawnScale);
+            blocker.Set(1, showUi && win.Open && menuOpenRect.width > 0f, menuOpenRect, drawnScale);
+        }
 
         bool outage = cfg.Enabled && outageRemaining > 0f && struckAircraft != null
             && hasPlayerAc && struckAircraft == bridge.GetPlayerAircraft();
@@ -1238,7 +1268,7 @@ public class WutheringWinds : MonoBehaviour
     {
         var owner = instance;
         if (owner == null || !owner.isActiveAndEnabled || !owner.cfg.Enabled || !owner.hasPlayerAc
-            || owner.cfg.CameraShake <= 0.5f || Time.timeScale <= 0f || !InFlight) return Vector3.zero;
+            || owner.bridge.IsXrActive || GameUi.HmdActive || owner.cfg.CameraShake <= 0.5f || Time.timeScale <= 0f || !InFlight) return Vector3.zero;
         owner.motionSampleFrame = Time.frameCount;
         Vector3 local = Quaternion.Inverse(view) * owner.gustSmoothed;
         Vector3 sway = new Vector3(-local.y * 0.032f, local.x * 0.025f, -local.x * 0.042f);
@@ -1274,7 +1304,7 @@ public class WutheringWinds : MonoBehaviour
     void ApplyLegacyShake(Camera cam)
     {
         if (cam == null || !InFlight || !cfg.Enabled || Time.timeScale <= 0f || cfg.CameraShake <= 0.5f) return;
-        if (motionSampleFrame == Time.frameCount || camRotSaved || cam.targetTexture != null || cam.orthographic) return;
+        if (motionSampleFrame == Time.frameCount || camRotSaved || cam.targetTexture != null || cam.orthographic || cam.stereoEnabled || bridge.IsXrActive || GameUi.HmdActive) return;
         bool dummy;
         if (cam != bridge.GetMainCamera(out dummy)) return;
         Vector3 degrees = ShakeDegrees();
@@ -1310,8 +1340,9 @@ public class WutheringWinds : MonoBehaviour
 
     internal void DrawFlightOverlays()
     {
-        // Screen weather effects still hide in F9 screenshot mode (Kit 1.6 HideModUi now covers only game dialogs).
-        if (!InFlight || !cfg.Enabled || GameUi.ScreenshotMode || GameUi.DialogOpen) return;
+        // Screen weather effects still hide in F9 screenshot mode (Kit 1.6 HideModUi now covers only game dialogs)
+        // and skip 2D OnGUI desktop overlays while rendering inside a VR HMD.
+        if (GameUi.HmdActive || !InFlight || !cfg.Enabled || GameUi.ScreenshotMode || GameUi.DialogOpen) return;
 
         float warnProgress = warningActive && warningDuration > 0.01f
             ? Mathf.Clamp01(1f - warningRemaining / warningDuration)
@@ -1377,6 +1408,7 @@ public class WutheringWinds : MonoBehaviour
 
     void OnGUI()
     {
+        if (GameUi.HmdActive) return;
         GUI.depth = -10;
         // Button and menu also show in the designer so weather can be set before a flight.
         // The simulation itself still runs only in flight (InFlight).
@@ -1451,32 +1483,32 @@ public class WutheringWinds : MonoBehaviour
         presetOpen = !presetOpen;
         shrinkMenu = true;
         if (presetOpen)
-            presetScroll = new Vector2(0f, Mathf.Max(0f, cfg.Preset * 28f - presetHeight * 0.4f));
+            presetScroll = new Vector2(0f, Mathf.Max(0f, cfg.Preset * (Ui.VrMode ? 34f : 28f) - presetHeight * 0.4f));
     }
 
     int DrawPresetDropdown(int preset)
     {
+        if (Ui.VrMode)
+        {
+            layoutPresetOpen = presetOpen;
+            presetHeight = 318f;
+        }
         var names = WutheringWindsConfig.PresetNames;
-        if (GUILayout.Button("Weather    " + names[preset] + (layoutPresetOpen ? "    [-]" : "    [v]"),
-            GUILayout.Height(26f))) TogglePresets();
+        if (Ui.Button("Weather    " + names[preset] + (layoutPresetOpen ? "    [-]" : "    [v]"), 26f))
+            TogglePresets();
         if (!layoutPresetOpen) return preset;
 
-        if (presetRow == null)
-            presetRow = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, fontSize = 12 };
-        presetScroll = GUILayout.BeginScrollView(presetScroll, false, true, GUILayout.Height(presetHeight));
+        Ui.BeginScroll(ref presetScroll, presetHeight);
         for (int i = 0; i < names.Length; i++)
         {
-            Color saved = GUI.contentColor;
-            if (i == preset) GUI.contentColor = Ui.SelectedText;
             string label = (i == preset ? " > " : "    ") + names[i] + "   /   " + WutheringWindsConfig.PresetDescriptions[i];
-            if (GUILayout.Button(label, presetRow, GUILayout.Height(24f)))
+            if (Ui.Button(label, i == preset, 24f, true))
             {
                 preset = i;
                 TogglePresets();
             }
-            GUI.contentColor = saved;
         }
-        GUILayout.EndScrollView();
+        Ui.EndScroll();
         return preset;
     }
 
@@ -1519,12 +1551,9 @@ public class WutheringWinds : MonoBehaviour
                 : viewAbove > 0.7f ? "CLEAR ABOVE"
                 : cfg.LightningEnabled ? "CHARGE " + Mathf.RoundToInt(lastSample.ElectricHazard * 100f) + "%"
                 : cfg.RainEnabled && rainCoverage > 0.05f ? "RAIN" : "DRY";
-            Color saved = GUI.contentColor;
-            GUI.contentColor = Ui.SelectedText;
-            GUILayout.Label(string.Format(IC, "WIND  {0} / {1:0} KT     VERT  {2:+0.0;-0.0;0.0} m/s",
-                direction, wind.magnitude * StormFieldSolver.MpsToKnots, lastSample.TotalWind.y));
-            GUI.contentColor = saved;
-            GUILayout.Label(string.Format(IC, "CLOUD  {0:0}%     {1}", lastSample.CloudImmersion * 100f, state));
+            Ui.Label(string.Format(IC, "WIND  {0} / {1:0} KT     VERT  {2:+0.0;-0.0;0.0} m/s",
+                direction, wind.magnitude * StormFieldSolver.MpsToKnots, lastSample.TotalWind.y), Ui.SelectedText);
+            Ui.Label(string.Format(IC, "CLOUD  {0:0}%     {1}", lastSample.CloudImmersion * 100f, state));
         }
 
         // Sections scroll when the window would be taller than the screen; the footer stays visible.
@@ -1547,7 +1576,7 @@ public class WutheringWinds : MonoBehaviour
         if (Ui.Fold(ref foldClouds, "3D Clouds & Rain"))
         {
             ch |= Ui.Choice("Clouds", ref cfg.CloudQuality, WutheringWindsConfig.CloudModes);
-            if (cfg.CloudQuality > 0 && !weather.Supported) GUILayout.Label("GPU unavailable · using Classic");
+            if (cfg.CloudQuality > 0 && !weather.Supported) Ui.Label("GPU unavailable · using Classic");
             ch |= Ui.Toggle(ref cfg.Clouds3DEnabled, "3D fly-through storm clouds");
             ch |= Ui.Toggle(ref cfg.DistantClouds, "Distant clouds (LOD)");
             ch |= Ui.Toggle(ref cfg.StormTower, "Giant thunderstorms");
@@ -1584,8 +1613,8 @@ public class WutheringWinds : MonoBehaviour
             ch |= Ui.Toggle(ref cfg.RainEnabled, "3D rain streaks");
             ch |= Ui.Toggle(ref cfg.LocalShowers, "Limit rain to 3D cloud cells");
             ch |= Ui.Range("Rain dens", ref cfg.RainIntensity, 0f, 200f, 5f, cfg.RainIntensity.ToString("0", IC) + "%");
-            ch |= Ui.Toggle(ref cfg.CanopyRain, "Cockpit canopy rain");
-            ch |= Ui.Toggle(ref cfg.RefractDrops, "Refractive droplets & trails");
+            if (!Ui.VrMode) ch |= Ui.Toggle(ref cfg.CanopyRain, "Cockpit canopy rain");
+            if (!Ui.VrMode) ch |= Ui.Toggle(ref cfg.RefractDrops, "Refractive droplets & trails");
         }
 
         // Section 3: Lightning (Skies Unknown)
@@ -1620,40 +1649,40 @@ public class WutheringWinds : MonoBehaviour
                 ch |= Ui.Range("Hit dmg", ref cfg.StrikeDamagePct, 5f, 80f, 1f, cfg.StrikeDamagePct.ToString("0", IC) + "%");
             ch |= Ui.Range("Cooldown", ref cfg.StrikeCooldownSec, 5f, 60f, 1f, cfg.StrikeCooldownSec.ToString("0", IC) + " s");
 
-            GUILayout.Space(2);
-            if (GUILayout.Button("Trigger Lightning Strike Now"))
+            Ui.Space(2);
+            if (Ui.Button("Trigger Lightning Strike Now"))
                 TriggerManualStrikeNow();
         }
 
         // Section 4: Audio & Camera Shake
-        if (Ui.Fold(ref foldAudio, "Audio & Camera Shake"))
+        if (Ui.Fold(ref foldAudio, Ui.VrMode ? "Audio" : "Audio & Camera Shake"))
         {
             ch |= Ui.Toggle(ref cfg.AudioEnabled, "Procedural storm audio");
             ch |= Ui.Range("Master", ref cfg.MasterVolume, 0f, 100f, 5f, cfg.MasterVolume.ToString("0", IC) + "%");
             ch |= Ui.Range("Thunder", ref cfg.ThunderVolume, 0f, 100f, 5f, cfg.ThunderVolume.ToString("0", IC) + "%");
             ch |= Ui.Range("Rain/Wind", ref cfg.RainWindVolume, 0f, 100f, 5f, cfg.RainWindVolume.ToString("0", IC) + "%");
-            ch |= Ui.Range("Cam shake", ref cfg.CameraShake, 0f, 200f, 5f, cfg.CameraShake.ToString("0", IC) + "%");
+            if (!Ui.VrMode) ch |= Ui.Range("Cam shake", ref cfg.CameraShake, 0f, 200f, 5f, cfg.CameraShake.ToString("0", IC) + "%");
         }
 
         // Section 5: Advanced
         if (Ui.Fold(ref foldAdvanced, "Advanced"))
         {
-            ch |= Ui.ScaleRow(ref cfg.UiScale);
-            ch |= Ui.Toggle(ref cfg.ShowButton, "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Reset button pos"))
+            if (!Ui.VrMode) ch |= Ui.ScaleRow(ref cfg.UiScale);
+            ch |= Ui.Toggle(ref cfg.ShowButton, Ui.VrMode ? "Show WW in the tablet mod list" : "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
+            Ui.BeginRow();
+            if (!Ui.VrMode && Ui.Button("Reset button pos"))
             {
                 btn.ResetPosition();
                 cfg.ButtonPos = btn.Pos;
                 win.Unplace();
                 ch = true;
             }
-            if (GUILayout.Button("Dump info")) DumpDiagnostics();
-            GUILayout.EndHorizontal();
-            GUILayout.Label("Button key: " + Keys.Label(cfg.KeyButton) + " | Menu: " + Keys.Label(cfg.KeyMenu));
-            GUILayout.Label("Toggle: " + Keys.Label(cfg.KeyToggle) + " | Strike: " + Keys.Label(cfg.KeyStrikeNow));
+            if (Ui.Button("Dump info")) DumpDiagnostics();
+            Ui.EndRow();
+            Ui.Label("Button key: " + Keys.Label(cfg.KeyButton) + " | Menu: " + Keys.Label(cfg.KeyMenu));
+            Ui.Label("Toggle: " + Keys.Label(cfg.KeyToggle) + " | Strike: " + Keys.Label(cfg.KeyStrikeNow));
             if (bridge.MissingSummary != "none")
-                GUILayout.Label("Missing SP hooks: " + bridge.MissingSummary);
+                Ui.Label("Missing SP hooks: " + bridge.MissingSummary);
         }
 
         win.EndBody();
@@ -1747,7 +1776,9 @@ public class WutheringWinds : MonoBehaviour
             sb.AppendLine("Missing SP hooks: " + bridge.MissingSummary);
             sb.AppendLine("FlightHUD linked: " + bridge.FlightHudLinked + " (WXR: " + bridge.FlightHudWeatherLinked + "), FT EMP hooked craft: " + ftEmp.HookedAircraftCount + ", wrapped vars: " + ftEmp.WrappedVariableCount);
             sb.AppendLine("AceCamera motion sampled recently: " + (motionSampleFrame >= 0 && Time.frameCount - motionSampleFrame <= 2));
-            sb.AppendLine("GPU available: " + weather.Supported + ", clouds: " + weather.CloudsActive + ", glass: " + weather.GlassActive);
+            sb.AppendLine("GPU available: " + weather.Supported + ", clouds: " + weather.CloudsActive + ", stereoSPI: " + weather.StereoActive + ", glass: " + weather.GlassActive);
+            sb.AppendLine("VR HMD active: " + GameUi.HmdActive + ", XR camera active: " + bridge.IsXrActive);
+            if (GameUi.HmdActive) sb.AppendLine(VrTabletShared.Describe());
             sb.AppendLine("Deck displacement (m): " + cellField.DeckTravel + ", rain coverage: " + rainCoverage.ToString("0.00", IC));
             sb.AppendLine("ModUi missing: " + GameUi.Missing);
             sb.AppendLine("AudioReady: " + audioReady + ", MixerOutside: " + (bridge.MixerOutside != null) + ", MixerInside: " + (bridge.MixerInside != null));

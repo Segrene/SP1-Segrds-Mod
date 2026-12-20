@@ -1,0 +1,4 @@
+WutheringWinds 1.1 - PC VR support
+
+Added stereo rendering for clouds, rain and lightning. Disabled weather-induced camera rotation in VR.
+Use the shared VR tablet to browse mods, scroll through settings and adjust brightness. The same download works on desktop and in PC VR.

@@ -21,6 +21,8 @@
 // 메뉴: 왼쪽 끝 모드 버튼 줄 0번 칸의 "VD 100%" 버튼(끌어서 이동). 메인 메뉴·디자이너·비행 어디서나 같은 버튼을 쓴다 (디자이너 툴바 버튼은 두지 않음).
 //   버튼·창·메시지는 공용 UI 코드(ModUi.cs, 원본 project-files/mod-ui)로 그린다. 규칙: mod-ui/모드_UI_통일안.md
 //   F9 스크린샷 모드에서도 보이고 Insert 로만 숨긴다 (게임 대화상자가 떠 있을 때만 잠깐 숨김, 1.11 / Kit 1.6). 창·버튼 아래의 게임 UI 로는 클릭이 새지 않게 막는다.
+//   VR 헤드셋 (1.12 / Kit 1.8): 화면 버튼과 창 대신 공용 VR 모드 태블릿의 "VD" 탭에 같은 메뉴가 뜬다. 가시거리 적용은
+//   켜진 카메라 전부(XR 카메라 포함)에 그대로 걸린다.
 //
 // 단축키 (수정키 없이, 글자 입력 중이 아닐 때만. cfg 의 key_button 으로 바꿀 수 있음):
 //   Insert   화면 버튼과 열린 창 숨기기/보이기 (모든 모드 공통 키)
@@ -43,6 +45,9 @@ using UnityEngine.SceneManagement;
 using Jundroo.SimplePlanes.ModTools;
 using SgModUi;
 
+// Stock CameraScript resets the world far plane in LateUpdate. Run after it
+// and before the weather/ocean passes take their camera snapshots.
+[DefaultExecutionOrder(250)]
 public class ViewDistance : MonoBehaviour
 {
     // ---- 설정값 (viewdistance.cfg) ----
@@ -68,7 +73,7 @@ public class ViewDistance : MonoBehaviour
     KeyCode keyButton = KeyCode.Insert;
     float uiScale = 0f;           // 설정 창 크기. 0 = 자동 (화면 높이 / 1080, 4K 면 2배)
 
-    public const string Version = "1.11";
+    public const string Version = "1.12";
     const float MinPercent = ViewDistanceMath.MinPercent;
     const float MaxPercent = ViewDistanceMath.MaxPercent;
 
@@ -79,7 +84,7 @@ public class ViewDistance : MonoBehaviour
     class CamRec
     {
         public Track far = new Track();
-        public bool layersHas;
+        public bool layersHas, sphericalOverride, world;
         public bool todChecked;
         public Component tod;     // 이 카메라에 붙은 TOD_Camera (하늘 돔 크기를 far 에 맞추는 스크립트)
         public Action domeScale;  // tod.DoDomeScaleToFarClip 을 묶은 대리자 (리플렉션 Invoke 를 매번 하지 않으려고)
@@ -141,6 +146,7 @@ public class ViewDistance : MonoBehaviour
     string percentText = "";
 
     // ---- 프레임당 할당을 없애려고 재사용하는 버퍼 ----
+    Camera xrWorld;
     Camera[] camBuf = new Camera[8];
     int lastPreCullFrame = -100;   // 렌더 직전 콜백이 마지막으로 불린 프레임
     PropertyInfo pSkyProbe;
@@ -188,6 +194,7 @@ public class ViewDistance : MonoBehaviour
     void OnEnable()
     {
         Camera.onPreCull += OnCamPreCull;
+        Application.onBeforeRender += PrepareXrCamera;
         RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
         SubscribeEvents();
     }
@@ -195,10 +202,13 @@ public class ViewDistance : MonoBehaviour
     void OnDisable()
     {
         Camera.onPreCull -= OnCamPreCull;
+        Application.onBeforeRender -= PrepareXrCamera;
         RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
         UnsubscribeEvents();
         RestoreAll(true);
         blocker.Destroy();
+        btn.DestroyVr();
+        win.DestroyVr();
         GameKeyboard.Release();
     }
 
@@ -209,6 +219,8 @@ public class ViewDistance : MonoBehaviour
         UnsubscribeEvents();
         RestoreAll(true);
         blocker.Destroy();
+        btn.DestroyVr();
+        win.DestroyVr();
         GameKeyboard.Release();
         instance = null;
     }
@@ -266,7 +278,8 @@ public class ViewDistance : MonoBehaviour
         modEnabled = false;
         try
         {
-            foreach (var cam in Camera.allCameras) ApplyCamera(cam);
+            // A rig switched off during an XR transition is absent from Camera.allCameras.
+            foreach (var cam in cams.Keys) if (cam != null) ApplyCamera(cam);
             globalsFrame = -1;
             ApplyGlobals();
             ApplyTerrains();
@@ -416,11 +429,20 @@ public class ViewDistance : MonoBehaviour
 
     void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam) { lastPreCullFrame = Time.frameCount; ApplyCamera(cam, true); ApplyGlobals(); }
 
+    // XR may snapshot its projection before Camera.onPreCull. Reassert the
+    // active world camera only, even when the XR provider supplies a target.
+    void PrepareXrCamera()
+    {
+        if (xrWorld != null && xrWorld.isActiveAndEnabled) ApplyCamera(xrWorld, false);
+    }
+
     void LateUpdate()
     {
         // 렌더 콜백이 안 불리는 경우를 대비한 보조 적용.
         // 레이어 거리는 컬링 직전(렌더 콜백)에만 쓰이므로, 렌더 콜백이 살아 있으면 여기서는 건너뛴다.
         // (layerCullDistances 는 읽을 때마다 새 배열을 돌려주므로 호출 수가 곧 할당량이다.)
+        bool vr = GameUi.HmdActive;
+        xrWorld = vr ? GameUi.ActiveMainCamera : null;
         bool preCullLive = lastPreCullFrame >= Time.frameCount - 1;
         int count = Camera.allCamerasCount;
         if (camBuf.Length < count) camBuf = new Camera[Mathf.Max(count, camBuf.Length * 2)];
@@ -430,6 +452,19 @@ public class ViewDistance : MonoBehaviour
         ApplyGlobals();
         try { ApplyWater(); } catch (Exception) { }
         try { ApplySkyProbe(); } catch (Exception) { }
+        if (vr)
+        {
+            // VR (Kit 1.8): 화면 버튼과 창 대신 공용 VR 태블릿의 VD 탭
+            blocker.HideAll();
+            bool showUi = !GameUi.HideModUi;
+            float s = UiScale();
+            if (btn.SyncVr(showUi && showButton, "VD", modEnabled, win.Open, s) == ScreenButton.Clicked) ToggleWindow();
+            win.SyncVr(DrawWindow, showUi, s, btn.Slot);
+            if (showHud) toast.SyncVr();
+            return;
+        }
+        btn.DestroyVr();
+        win.DestroyVr();
         blocker.Set(0, drawnWin.width > 0f, drawnWin, drawnScale);
         blocker.Set(1, drawnBtn.width > 0f, drawnBtn, drawnScale);
     }
@@ -464,7 +499,8 @@ public class ViewDistance : MonoBehaviour
             float cur0 = cam.farClipPlane;
             if (!r.far.has || !Same(cur0, r.far.setV)) { r.far.baseV = cur0; r.far.has = true; r.far.setV = cur0; }
         }
-        bool world = cam.targetTexture == null && r.far.baseV >= minCamFar;
+        bool world = (cam.targetTexture == null || cam == xrWorld) && r.far.baseV >= minCamFar;
+        r.world = world;
         float k = world ? Factor : 1f;
 
         {
@@ -504,10 +540,17 @@ public class ViewDistance : MonoBehaviour
             if (kk == 1f && r.lastLayerK == 1f && r.layersHas) return;
             float[] cur = cam.layerCullDistances;   // 엔진이 매번 새 복사본을 돌려준다
             if (cur == null || cur.Length != 32) return;
-            if (!r.layersHas || !SameArr(cur, r.setLayers))
+            if (!r.layersHas)
             {
-                r.baseLayers = cur;   // 이미 새 복사본이라 따로 복제하지 않는다
+                r.baseLayers = cur;
                 r.layersHas = true;
+            }
+            else
+            {
+                // Stock or another mod may change a single layer. Never re-scale
+                // the already multiplied distances on the untouched layers.
+                for (int i = 0; i < 32; i++)
+                    if (!Same(cur[i], r.setLayers[i])) r.baseLayers[i] = cur[i];
             }
             if (r.wantLayers == null) r.wantLayers = new float[32];
             else Array.Clear(r.wantLayers, 0, 32);
@@ -517,6 +560,19 @@ public class ViewDistance : MonoBehaviour
             {
                 float b = r.baseLayers[i];
                 if (b > 0f) { want[i] = Mathf.Min(b * kk, Mathf.Max(maxFar, b)); any = true; }
+            }
+            // A planar layer limit depends on gaze direction. Only override
+            // custom ranges on the extended XR world camera, never the cockpit.
+            bool spherical = cam == xrWorld && kk > 1f && any;
+            if (spherical && !cam.layerCullSpherical)
+            {
+                cam.layerCullSpherical = true;
+                r.sphericalOverride = true;
+            }
+            else if (!spherical && r.sphericalOverride)
+            {
+                cam.layerCullSpherical = false;
+                r.sphericalOverride = false;
             }
             bool set = any && !SameArr(cur, want);
             if (set) cam.layerCullDistances = want;   // 엔진이 값을 복사해 가므로 버퍼를 다시 써도 된다
@@ -584,7 +640,7 @@ public class ViewDistance : MonoBehaviour
         foreach (var kv in cams)
         {
             var c = kv.Key;
-            if (c == null || !c.isActiveAndEnabled || c.targetTexture != null || !kv.Value.far.has) continue;
+            if (c == null || !c.isActiveAndEnabled || !kv.Value.world || !kv.Value.far.has) continue;
             if (kv.Value.far.baseV > best) best = kv.Value.far.baseV;
         }
         return best >= minCamFar ? best : 0f;
@@ -919,7 +975,7 @@ public class ViewDistance : MonoBehaviour
     // ------------------------------------------------------------------ 화면 (공용 UI: ModUi.cs)
 
     readonly ModWindow win = new ModWindow(0x56445354, "View Distance " + Version) { Width = 350f };
-    readonly ScreenButton btn = new ScreenButton(0);          // 모드 버튼 줄 0번 칸
+    readonly ScreenButton btn = new ScreenButton(0, "ViewDistance");          // 모드 버튼 줄 0번 칸
     readonly Toast toast = new Toast("ViewDistance", 0);      // 메시지 0번 줄
     readonly NguiBlocker blocker = new NguiBlocker("ViewDistance", 2);
     Rect drawnWin, drawnBtn;
@@ -948,6 +1004,7 @@ public class ViewDistance : MonoBehaviour
         drawnScale = s;
         drawnWin = drawnBtn = new Rect();
         if (GameUi.HideModUi) return;   // 게임 대화상자만 (Kit 1.6: F9 에서는 숨기지 않고, Insert 로 숨긴다)
+        if (GameUi.HmdActive) return;   // VR: 메뉴는 태블릿 (LateUpdate)
 
         if (showHud) toast.Draw(s);
 
@@ -1048,7 +1105,7 @@ public class ViewDistance : MonoBehaviour
                 float nextFp = nfl < Mathf.Log10(MinPercent) ? -1f : RoundPct(Mathf.Pow(10f, nfl));
                 SetFogPercent(nextFp, true);
             }
-            GUILayout.Label("Far left = follow distance (Fog > Distance exposes horizon edge)");
+            Ui.Label("Far left = follow distance (Fog > Distance exposes horizon edge)");
         }
 
         if (Ui.Fold(ref foldParts, "What it changes"))
@@ -1066,13 +1123,14 @@ public class ViewDistance : MonoBehaviour
 
         if (Ui.Fold(ref foldAdvanced, "Advanced"))
         {
-            if (Ui.ScaleRow(ref uiScale)) SaveSoon();
-            if (Ui.Toggle(ref showButton, "Screen button (drag to move)")) SaveSoon();
+            bool vr = Ui.VrMode;   // VR 태블릿: UI 크기와 버튼 위치는 쓰지 않는다
+            if (!vr && Ui.ScaleRow(ref uiScale)) SaveSoon();
+            if (Ui.Toggle(ref showButton, vr ? "Show VD in the tablet mod list" : "Screen button (drag to move)")) SaveSoon();
             if (Ui.Toggle(ref showHud, "Status messages")) SaveSoon();
-            if (GUILayout.Button("Reset button position")) { btn.ResetPosition(); SaveSoon(); }
-            GUILayout.Label("Key: " + Keys.Label(keyButton) + " hide/show mod buttons and menus");
-            GUILayout.Label(InfoText());
-            if (GUILayout.Button("Dump info")) DumpInfo();
+            if (!vr && Ui.Button("Reset button position")) { btn.ResetPosition(); SaveSoon(); }
+            Ui.Label("Key: " + Keys.Label(keyButton) + " hide/show mod buttons and menus");
+            Ui.Label(InfoText());
+            if (Ui.Button("Dump info")) DumpInfo();
         }
 
         switch (Ui.Footer(true, true))
@@ -1106,7 +1164,7 @@ public class ViewDistance : MonoBehaviour
         foreach (var kv in cams)
         {
             var c = kv.Key;
-            if (c == null || !c.isActiveAndEnabled || c.targetTexture != null || !kv.Value.far.has) continue;
+            if (c == null || !c.isActiveAndEnabled || !kv.Value.world || !kv.Value.far.has) continue;
             if (r == null || kv.Value.far.baseV > r.far.baseV) { main = c; r = kv.Value; }
         }
         if (main != null)
@@ -1302,6 +1360,17 @@ public class ViewDistance : MonoBehaviour
                 ObjPath(cam.transform), cam.gameObject.activeInHierarchy, cam.enabled, cam.orthographic, cam.depth,
                 cam.nearClipPlane, cam.farClipPlane, r != null && r.far.has ? r.far.baseV : float.NaN,
                 cam.cullingMask, cam.targetTexture != null ? cam.targetTexture.name : "-"));
+            sb.AppendLine(string.Format(IC, "    XR world={0} stereo={1} spherical={2} appliedFar={3:0}",
+                cam == xrWorld, cam.stereoEnabled, cam.layerCullSpherical, r != null ? r.far.setV : float.NaN));
+            if (cam == xrWorld && cam.stereoEnabled)
+            {
+                foreach (Camera.StereoscopicEye eye in new[] { Camera.StereoscopicEye.Left, Camera.StereoscopicEye.Right })
+                {
+                    Matrix4x4 p = cam.GetStereoProjectionMatrix(eye);
+                    sb.AppendLine(string.Format(IC, "    {0} projection m22={1:R} m23={2:R} estimated far={3:0} m",
+                        eye, p.m22, p.m23, p.m23 / (p.m22 + 1f)));
+                }
+            }
             var lc = cam.layerCullDistances;
             var lsb = new StringBuilder();
             if (lc != null) for (int i = 0; i < lc.Length; i++) if (lc[i] > 0f) lsb.Append(string.Format(IC, " L{0}={1}", i, lc[i]));

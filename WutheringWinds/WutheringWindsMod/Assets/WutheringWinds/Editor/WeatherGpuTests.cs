@@ -407,8 +407,221 @@ public static class WeatherGpuTests
         ProbeLowSky(cam, gpu, light);
         ProbeMist(cam, gpu, light);
         gpu.Detach();
+        ProbeStereoInstanced(cam, source, light);
         ProbeRain(cam, cfg);
         cam.targetTexture.Release();
         bundle.Unload(false);
+    }
+
+    static Color32[] ReadSlice(RenderTexture arr, int slice, string saveName)
+    {
+        int w = arr.width, h = arr.height;
+        var flat = RenderTexture.GetTemporary(w, h, 0, arr.format, RenderTextureReadWrite.sRGB);
+        Graphics.CopyTexture(arr, slice, 0, flat, 0, 0);
+        var prev = RenderTexture.active;
+        RenderTexture.active = flat;
+        var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+        tex.Apply();
+        RenderTexture.active = prev;
+        RenderTexture.ReleaseTemporary(flat);
+        Directory.CreateDirectory("Build");
+        File.WriteAllBytes("Build/" + saveName + ".png", tex.EncodeToPNG());
+        Color32[] pixels = tex.GetPixels32();
+        UnityEngine.Object.DestroyImmediate(tex);
+        return pixels;
+    }
+
+    static void ProbeStereoInstanced(Camera cam, Material sourceMat, Light sun)
+    {
+        Check(SystemInfo.supports2DArrayTextures, "GPU supports Texture2DArray for SPI stereo");
+        const int sw = 512, sh = 288;
+        var origTarget = cam.targetTexture;
+        var flatRt = new RenderTexture(sw, sh, 24, RenderTextureFormat.ARGB32);
+        var colorArr = new RenderTexture(new RenderTextureDescriptor(sw, sh, RenderTextureFormat.ARGB32, 0)
+        {
+            dimension = TextureDimension.Tex2DArray, volumeDepth = 2, sRGB = true, msaaSamples = 1
+        });
+        colorArr.Create();
+        var volArr = new RenderTexture(new RenderTextureDescriptor(sw, sh, RenderTextureFormat.ARGB32, 0)
+        {
+            dimension = TextureDimension.Tex2DArray, volumeDepth = 2, sRGB = false, msaaSamples = 1
+        });
+        volArr.Create();
+        var depthArr = new RenderTexture(new RenderTextureDescriptor(sw, sh, RenderTextureFormat.RFloat, 0)
+        {
+            dimension = TextureDimension.Tex2DArray, volumeDepth = 2, sRGB = false, msaaSamples = 1
+        });
+        depthArr.Create();
+
+        var stereoGpu = new WeatherRenderer();
+        stereoGpu.Initialize(sourceMat);
+        var matField = typeof(WeatherRenderer).GetField("material", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Material stereoMat = (Material)matField.GetValue(stereoGpu);
+
+        try
+        {
+            // 1. Render flat 512x288 reference of Tempest deck + cells with standard WeatherRenderer
+            cam.targetTexture = flatRt;
+            cam.nearClipPlane = 10f;
+            cam.farClipPlane = 50000f;
+            cam.fieldOfView = 62f;
+            cam.aspect = (float)sw / sh;
+            cam.backgroundColor = new Color(0.27f, 0.53f, 0.78f);
+            cam.transform.SetPositionAndRotation(new Vector3(0f, 4200f, 0f), Quaternion.Euler(-8f, 20f, 0f));
+
+            var cfg = WutheringWindsConfig.CreateDefault();
+            cfg.ApplyPreset(WutheringWindsConfig.PresetTempest);
+            cfg.CloudQuality = 1;
+            var field = new StormCellField();
+            field.SyncAndStep(cam.transform.position, Vector3.forward * 160f, Vector3.zero, 0f, cfg);
+
+            // Capture clear sky reference
+            cam.Render();
+            var prevActive = RenderTexture.active;
+            RenderTexture.active = flatRt;
+            var tmpTex = new Texture2D(sw, sh, TextureFormat.RGB24, false);
+            tmpTex.ReadPixels(new Rect(0, 0, sw, sh), 0, 0);
+            tmpTex.Apply();
+            Color32[] clearSky = tmpTex.GetPixels32();
+
+            stereoGpu.Sync(cam, cfg, field, Vector3.zero, sun, 0f, false, 0f, Vector3.zero, 1f / 60f);
+            cam.Render();
+            RenderTexture.active = flatRt;
+            tmpTex.ReadPixels(new Rect(0, 0, sw, sh), 0, 0);
+            tmpTex.Apply();
+            Color32[] flatRef = tmpTex.GetPixels32();
+            File.WriteAllBytes("Build/StereoFlatRef.png", tmpTex.EncodeToPNG());
+            RenderTexture.active = prevActive;
+            UnityEngine.Object.DestroyImmediate(tmpTex);
+
+            Check(Changed(clearSky, flatRef) > 25000, "SPI flat baseline draws visible storm clouds");
+
+            // 2. Now run the SPI 2-instance DrawProcedural path with STEREO_INSTANCING_ON enabled
+            Vector3 lx, ly, lz, lo, rx, ry, rz, ro;
+            Check(WeatherRenderer.ComputeEyeBasis(cam.projectionMatrix, cam.worldToCameraMatrix, cam.transform.position, out lx, out ly, out lz, out lo),
+                "compute Left eye basis matching flat camera");
+            // Right eye looks 55 deg right and 20 deg down with asymmetric projection so clouds differ clearly
+            Quaternion rightRot = Quaternion.Euler(14f, 75f, 0f);
+            Matrix4x4 rightWorld = Matrix4x4.TRS(cam.transform.position + cam.transform.right * 0.064f, rightRot, Vector3.one);
+            Matrix4x4 rightView = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * rightWorld.inverse;
+            Check(WeatherRenderer.ComputeEyeBasis(cam.projectionMatrix, rightView, cam.transform.position, out rx, out ry, out rz, out ro),
+                "compute Right eye basis with distinct stereo pose");
+
+            stereoMat.SetVectorArray("_EyeRayX", new Vector4[] { lx, rx });
+            stereoMat.SetVectorArray("_EyeRayY", new Vector4[] { ly, ry });
+            stereoMat.SetVectorArray("_EyeRayZ", new Vector4[] { lz, rz });
+            stereoMat.SetVectorArray("_EyePosOffset", new Vector4[] { lo, ro });
+            stereoMat.SetVector("_WWCloudTexelSize", new Vector4(1f / sw, 1f / sh, sw, sh));
+            stereoMat.EnableKeyword("STEREO_INSTANCING_ON");
+            Shader.EnableKeyword("STEREO_INSTANCING_ON");
+
+            float farRaw = SystemInfo.usesReversedZBuffer ? 0f : 1f;
+            float n = cam.nearClipPlane, f = cam.farClipPlane;
+            Vector4 zBufParams = SystemInfo.usesReversedZBuffer
+                ? new Vector4(-1f + f / n, 1f, (-1f + f / n) / f, 1f / f)
+                : new Vector4(1f - f / n, f / n, (1f - f / n) / f, (f / n) / f);
+
+            var cb = new CommandBuffer { name = "WW / SPI GPU Probe" };
+            for (int slice = 0; slice < 2; slice++)
+            {
+                cb.SetRenderTarget(colorArr, 0, CubemapFace.Unknown, slice);
+                cb.ClearRenderTarget(false, true, cam.backgroundColor);
+                cb.SetRenderTarget(depthArr, 0, CubemapFace.Unknown, slice);
+                cb.ClearRenderTarget(false, true, new Color(farRaw, farRaw, farRaw, 1f));
+            }
+            cb.SetGlobalTexture("_CameraDepthTexture", depthArr);
+            cb.SetGlobalVector("_ZBufferParams", zBufParams);
+            cb.SetGlobalVector("_ProjectionParams", new Vector4(-1f, n, f, 1f / f));
+            cb.SetRenderTarget(volArr, 0, CubemapFace.Unknown, -1);
+            cb.ClearRenderTarget(false, true, Color.clear);
+            cb.DrawProcedural(Matrix4x4.identity, stereoMat, 0, MeshTopology.Triangles, 3, 2);
+            cb.SetGlobalTexture("_WWCloudBuffer", volArr);
+            cb.SetRenderTarget(colorArr, 0, CubemapFace.Unknown, -1);
+            cb.DrawProcedural(Matrix4x4.identity, stereoMat, 1, MeshTopology.Triangles, 3, 2);
+            Graphics.ExecuteCommandBuffer(cb);
+            cb.Release();
+
+            Color32[] leftEye = ReadSlice(colorArr, 0, "StereoLeft");
+            Color32[] rightEye = ReadSlice(colorArr, 1, "StereoRight");
+
+            int leftVsClear = Changed(clearSky, leftEye);
+            int rightVsClear = Changed(clearSky, rightEye);
+            int leftVsFlat = Changed(flatRef, leftEye);
+            int leftVsRight = Changed(leftEye, rightEye);
+            Debug.LogFormat("[WW GPU] SPI probe: left/clear={0}, right/clear={1}, left/flatDiff={2}, left/rightDiff={3}",
+                leftVsClear, rightVsClear, leftVsFlat, leftVsRight);
+            Check(leftVsClear > 25000, "SPI slice 0 (Left eye) renders volumetric clouds");
+            Check(rightVsClear > 25000, "SPI slice 1 (Right eye) renders volumetric clouds");
+            Check(leftVsFlat < sw * sh * 0.08f, "SPI slice 0 matches flat Blit orientation & clouds (diff=" + leftVsFlat + ")");
+            Check(leftVsRight > 15000, "SPI slice 0 and slice 1 render distinct stereo eye views");
+
+            // 3. Per-eye depth occlusion test: place a near opaque depth blocker in the TOP-RIGHT quadrant of Slice 0 ONLY
+            var blockDepth = new Texture2D(sw, sh, TextureFormat.RFloat, false);
+            var depthData = new float[sw * sh];
+            float nearRaw = SystemInfo.usesReversedZBuffer ? 0.5f : 0.02f;
+            for (int y = 0; y < sh; y++)
+            {
+                for (int x = 0; x < sw; x++)
+                {
+                    bool topRight = (x >= sw / 2) && (y >= sh / 2);
+                    depthData[y * sw + x] = topRight ? nearRaw : farRaw;
+                }
+            }
+            blockDepth.SetPixelData(depthData, 0);
+            blockDepth.Apply(false, false);
+            Graphics.CopyTexture(blockDepth, 0, 0, depthArr, 0, 0);
+            UnityEngine.Object.DestroyImmediate(blockDepth);
+
+            var cb2 = new CommandBuffer { name = "WW / SPI Depth Probe" };
+            for (int slice = 0; slice < 2; slice++)
+            {
+                cb2.SetRenderTarget(colorArr, 0, CubemapFace.Unknown, slice);
+                cb2.ClearRenderTarget(false, true, cam.backgroundColor);
+            }
+            cb2.SetGlobalTexture("_CameraDepthTexture", depthArr);
+            cb2.SetGlobalVector("_ZBufferParams", zBufParams);
+            cb2.SetGlobalVector("_ProjectionParams", new Vector4(-1f, n, f, 1f / f));
+            cb2.SetRenderTarget(volArr, 0, CubemapFace.Unknown, -1);
+            cb2.ClearRenderTarget(false, true, Color.clear);
+            cb2.DrawProcedural(Matrix4x4.identity, stereoMat, 0, MeshTopology.Triangles, 3, 2);
+            cb2.SetGlobalTexture("_WWCloudBuffer", volArr);
+            cb2.SetRenderTarget(colorArr, 0, CubemapFace.Unknown, -1);
+            cb2.DrawProcedural(Matrix4x4.identity, stereoMat, 1, MeshTopology.Triangles, 3, 2);
+            Graphics.ExecuteCommandBuffer(cb2);
+            cb2.Release();
+
+            Color32[] leftOccluded = ReadSlice(colorArr, 0, "StereoLeftDepth");
+            Color32[] rightUnoccluded = ReadSlice(colorArr, 1, "StereoRightDepth");
+
+            // Check top-right quadrant of Left eye is cleared back to sky color, while bottom-left stays clouded and Right eye is untouched!
+            int topRightSkyMatch = 0, topRightTotal = 0;
+            for (int y = sh / 2 + 8; y < sh - 8; y++)
+            {
+                for (int x = sw / 2 + 8; x < sw - 8; x++)
+                {
+                    int idx = y * sw + x;
+                    topRightTotal++;
+                    if (Math.Abs(leftOccluded[idx].r - clearSky[idx].r) + Math.Abs(leftOccluded[idx].g - clearSky[idx].g) + Math.Abs(leftOccluded[idx].b - clearSky[idx].b) <= 12)
+                        topRightSkyMatch++;
+                }
+            }
+            int rightDelta = Changed(rightEye, rightUnoccluded);
+            Debug.LogFormat("[WW GPU] SPI depth occlusion: topRightCleared={0}/{1}, rightEyeUntouchedDiff={2}",
+                topRightSkyMatch, topRightTotal, rightDelta);
+            Check(topRightSkyMatch > topRightTotal * 0.90f, "SPI depth buffer occludes clouds cleanly in top-right quadrant (correct Y orientation)");
+            Check(rightDelta < 50, "SPI Slice 0 depth blocker does not bleed into Slice 1 (true per-eye Tex2DArray depth sampling)");
+        }
+        finally
+        {
+            Shader.DisableKeyword("STEREO_INSTANCING_ON");
+            if (stereoMat != null) stereoMat.DisableKeyword("STEREO_INSTANCING_ON");
+            stereoGpu.Dispose();
+            cam.targetTexture = origTarget;
+            flatRt.Release();
+            colorArr.Release();
+            volArr.Release();
+            depthArr.Release();
+        }
     }
 }

@@ -9,6 +9,7 @@ public partial class FlightHud
     {
         const int Rows = 32;
         readonly int N;
+        readonly bool contours;
         const float Border = 1.85f;
         struct Tile
         {
@@ -21,8 +22,10 @@ public partial class FlightHud
         readonly float[] heights;
         readonly Color32[] pixels;
         public TerrainChart() : this(448) { }
-        public TerrainChart(int size)
+        public TerrainChart(int size) : this(size, false) { }
+        public TerrainChart(int size, bool contourLines)
         {
+            contours = contourLines;
             N = size;
             samples = new float[Rows, N];
             heights = new float[N * N];
@@ -137,6 +140,19 @@ public partial class FlightHud
                 }
                 float light = Mathf.Clamp((east - west + south - north) / pitch * 13f, -21f, 27f);
                 float hill = Mathf.Min(Mathf.Sqrt(h) * 1.7f, 82f);
+                if (contours)
+                {
+                    // Draw the uphill edge of each interval only once. Use wider
+                    // intervals when zoomed out to avoid a carpet of fine lines.
+                    float interval = pitch < 40f ? 100f : pitch < 110f ? 200f : 500f;
+                    float low = Mathf.Min(Mathf.Min(west, east), Mathf.Min(south, north));
+                    bool ridge = h >= interval && (int)(h / interval) != (int)(low / interval);
+                    float trace = ridge ? 22f : 0f;
+                    pixels[k] = new Color32((byte)(27f + hill * 0.74f + light + trace * 0.6f),
+                        (byte)(72f + hill * 0.74f + light + trace),
+                        (byte)(64f + hill * 0.43f + light + trace * 0.82f), 255);
+                    continue;
+                }
                 pixels[k] = new Color32((byte)(30f + light + hill), (byte)(78f + light + hill * 0.74f),
                     (byte)(77f + light + hill * 0.52f), 245);
             }

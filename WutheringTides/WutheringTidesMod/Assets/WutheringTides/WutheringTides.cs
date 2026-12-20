@@ -9,7 +9,7 @@
 //   - Near-surface wave buoyancy early-outs in O(1) above sea level (0 CPU cost during flight).
 //
 // UI / cfg:
-//   Shared ModUi.cs (Kit 1.6, internal SgModUi). Left-bar slot 8 (0 VD, 1 HUD, 2..5 reserved, 6 AceCamera, 7 WW, 8 WT).
+//   Shared ModUi.cs (Kit 1.10, internal SgModUi, Flat OnGUI + VR WorldSpace uGUI). Left-bar slot 8 (0 VD, 1 HUD, 6 AceCamera, 7 WW, 8 WT).
 //   Settings: %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\WutheringTides\wutheringtides.cfg (live reload 1 s).
 //   All UI text, cfg comments, and logs are English only. C# 7.3 / Unity 2022.3.9f1.
 using System;
@@ -22,7 +22,7 @@ using SgModUi;
 [DefaultExecutionOrder(350)]
 public class WutheringTides : MonoBehaviour
 {
-    public const string Version = "1.0";
+    public const string Version = "1.1";
     static readonly CultureInfo IC = CultureInfo.InvariantCulture;
     static WutheringTides instance;
 
@@ -53,9 +53,9 @@ public class WutheringTides : MonoBehaviour
 
     static bool InFlight { get { return GameUi.InLevel && !GameUi.InDesigner; } }
 
-    // ---------------- UI (SgModUi Kit 1.6, Slot 8) ----------------
+    // ---------------- UI (SgModUi Kit 1.7, Slot 8) ----------------
     readonly ModWindow win = new ModWindow(0x57544944, "WutheringTides " + Version) { Width = 350f };
-    readonly ScreenButton btn = new ScreenButton(8); // 0 VD, 1 HUD, 2..5 reserved, 6 AceCamera, 7 WW, 8 WT
+    readonly ScreenButton btn = new ScreenButton(8, "WutheringTides"); // 0 VD, 1 HUD, 6 AceCamera, 7 WW, 8 WT
     readonly Toast toast = new Toast("WutheringTides", 8);
     readonly NguiBlocker blocker = new NguiBlocker("WutheringTides", 2);
     Rect menuOpenRect, buttonRect;
@@ -156,6 +156,8 @@ public class WutheringTides : MonoBehaviour
         Camera.onPreCull -= OnCamPreCull;
         UnsubscribeEvents();
         CleanupFlightState(true);
+        btn.DestroyVr();
+        win.DestroyVr();
         blocker.Destroy();
         GameKeyboard.Release();
     }
@@ -168,6 +170,8 @@ public class WutheringTides : MonoBehaviour
         UnsubscribeEvents();
         CleanupFlightState(true);
         ocean.Dispose();
+        btn.DestroyVr();
+        win.DestroyVr();
         blocker.Destroy();
         GameKeyboard.Release();
         instance = null;
@@ -349,8 +353,22 @@ public class WutheringTides : MonoBehaviour
     void LateUpdate()
     {
         bool showUi = !GameUi.HideModUi;
-        blocker.Set(0, showUi && cfg.ShowButton && buttonRect.width > 0f, buttonRect, drawnScale);
-        blocker.Set(1, showUi && win.Open && menuOpenRect.width > 0f, menuOpenRect, drawnScale);
+        if (GameUi.HmdActive)
+        {
+            blocker.HideAll();
+            float s = Ui.Scale(cfg.UiScale);
+            if (btn.SyncVr(showUi && cfg.ShowButton, "WT", cfg.Enabled, win.Open, s) == ScreenButton.Clicked)
+                win.Toggle();
+            win.SyncVr(DrawMenuWindow, showUi, s, btn.Slot);
+            toast.SyncVr();
+        }
+        else
+        {
+            btn.DestroyVr();
+            win.DestroyVr();
+            blocker.Set(0, showUi && cfg.ShowButton && buttonRect.width > 0f, buttonRect, drawnScale);
+            blocker.Set(1, showUi && win.Open && menuOpenRect.width > 0f, menuOpenRect, drawnScale);
+        }
     }
 
     // Re-syncs right before MainCamera culls so Fly-By camera cuts, AceCamera poses,
@@ -358,7 +376,7 @@ public class WutheringTides : MonoBehaviour
     void OnCamPreCull(Camera cam)
     {
         if (cam == null || !InFlight || !cfg.Enabled || !hasSeaLevel || !ocean.Supported) return;
-        if (cam != activeMainCam || cam.orthographic || cam.targetTexture != null) return;
+        if (cam != activeMainCam || cam.orthographic || (cam.targetTexture != null && !bridge.IsXrActive)) return;
 
         float seaLevelAbs;
         Vector3 originOffset;
@@ -418,6 +436,7 @@ public class WutheringTides : MonoBehaviour
 
     void OnGUI()
     {
+        if (GameUi.HmdActive) return;
         GUI.depth = -10;
         // Button and menu also show in the designer so weather can be set before a flight.
         // The simulation itself still runs only in flight (InFlight).
@@ -469,15 +488,12 @@ public class WutheringTides : MonoBehaviour
     {
         for (int first = 0; first < WutheringTidesConfig.PresetNames.Length; first += 3)
         {
-            GUILayout.BeginHorizontal();
+            Ui.BeginRow();
             for (int i = first; i < first + 3 && i < WutheringTidesConfig.PresetNames.Length; i++)
             {
-                Color saved = GUI.contentColor;
-                if (i == preset) GUI.contentColor = Ui.SelectedText;
-                if (GUILayout.Toggle(i == preset, WutheringTidesConfig.PresetNames[i], "Button")) preset = i;
-                GUI.contentColor = saved;
+                if (Ui.ToggleButton(i == preset, WutheringTidesConfig.PresetNames[i])) preset = i;
             }
-            GUILayout.EndHorizontal();
+            Ui.EndRow();
         }
         return preset;
     }
@@ -487,7 +503,7 @@ public class WutheringTides : MonoBehaviour
         bool ch = false;
 
         if (Ui.Toggle(ref cfg.Enabled, "Ocean waves active")) { ch = true; RefreshButtonLabel(); }
-        if (!ocean.Supported) GUILayout.Label("GPU ocean shader unavailable on this device");
+        if (!ocean.Supported) Ui.Label("GPU ocean shader unavailable on this device");
 
         int preset = DrawPresetGrid(cfg.Preset);
         if (preset != cfg.Preset)
@@ -505,15 +521,12 @@ public class WutheringTides : MonoBehaviour
             string source = cfg.Preset != WutheringTidesConfig.PresetAuto ? "Manual"
                 : !lastWeather.FromWutheringWinds ? "Vanilla"
                 : lastWeather.UsingOfficialApi ? "WW API" : "WW legacy";
-            Color saved = GUI.contentColor;
-            GUI.contentColor = Ui.SelectedText;
-            GUILayout.Label(string.Format(IC, "SEA STATE {0:0.0}   Hs {1:0.1} m   WIND {2:0} KT",
-                solver.CurrentSeaState, solver.SignificantWaveHeight, solver.CurrentWindMps * WaveFieldSolver.MpsToKnots));
-            GUI.contentColor = saved;
-            GUILayout.Label(string.Format(IC, "SOURCE: {0}   WAVES: {1}   SHIPS: {2}   BUOY: {3}",
+            Ui.Label(string.Format(IC, "SEA STATE {0:0.0}   Hs {1:0.1} m   WIND {2:0} KT",
+                solver.CurrentSeaState, solver.SignificantWaveHeight, solver.CurrentWindMps * WaveFieldSolver.MpsToKnots), Ui.SelectedText);
+            Ui.Label(string.Format(IC, "SOURCE: {0}   WAVES: {1}   SHIPS: {2}   BUOY: {3}",
                 source, solver.ActiveWaveCount, lastActiveShips, lastBuoyancyParts));
             if (lastWeather.FromWutheringWinds)
-                GUILayout.Label(string.Format(IC, "{0}   RAIN {1:0%}   SHADE {2:0%}",
+                Ui.Label(string.Format(IC, "{0}   RAIN {1:0%}   SHADE {2:0%}",
                     lastWeather.UsingOfficialApi ? "WW API" : "WW legacy", lastWeather.RainRate, lastWeather.CloudDarkness));
         }
 
@@ -545,27 +558,27 @@ public class WutheringTides : MonoBehaviour
             ch |= Ui.Toggle(ref cfg.WaveBuoyancy, "Craft near-surface wave buoyancy");
             if (cfg.WaveBuoyancy)
                 ch |= Ui.Range("Buoyancy", ref cfg.BuoyancyStrength, 0f, 200f, 5f, cfg.BuoyancyStrength.ToString("0", IC) + "%");
-            GUILayout.Label("Vanilla planar reflection pass is bypassed while active.");
-            GUILayout.Label("Craft buoyancy runs only near SeaLevel (0 cost in flight).");
+            Ui.Label("Vanilla planar reflection pass is bypassed while active.");
+            Ui.Label("Craft buoyancy runs only near SeaLevel (0 cost in flight).");
         }
 
         if (Ui.Fold(ref foldAdvanced, "Advanced"))
         {
-            ch |= Ui.ScaleRow(ref cfg.UiScale);
-            ch |= Ui.Toggle(ref cfg.ShowButton, "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Reset button pos"))
+            if (!Ui.VrMode) ch |= Ui.ScaleRow(ref cfg.UiScale);
+            ch |= Ui.Toggle(ref cfg.ShowButton, Ui.VrMode ? "Show WT in the tablet mod list" : "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
+            Ui.BeginRow();
+            if (!Ui.VrMode && Ui.Button("Reset button pos"))
             {
                 btn.ResetPosition();
                 cfg.ButtonPos = btn.Pos;
                 win.Unplace();
                 ch = true;
             }
-            if (GUILayout.Button("Dump info")) DumpDiagnostics();
-            GUILayout.EndHorizontal();
-            GUILayout.Label("Button: " + Keys.Label(cfg.KeyButton) + " | Menu: " + Keys.Label(cfg.KeyMenu) + " | Toggle: " + Keys.Label(cfg.KeyToggle));
+            if (Ui.Button("Dump info")) DumpDiagnostics();
+            Ui.EndRow();
+            Ui.Label("Button: " + Keys.Label(cfg.KeyButton) + " | Menu: " + Keys.Label(cfg.KeyMenu) + " | Toggle: " + Keys.Label(cfg.KeyToggle));
             if (bridge.MissingSummary != "none")
-                GUILayout.Label("Missing SP hooks: " + bridge.MissingSummary);
+                Ui.Label("Missing SP hooks: " + bridge.MissingSummary);
         }
 
         win.EndBody();
@@ -650,6 +663,8 @@ public class WutheringTides : MonoBehaviour
             sb.AppendLine("WutheringTides " + Version + " diagnostic dump");
             sb.AppendLine("Time UTC: " + DateTime.UtcNow.ToString("o", IC));
             sb.AppendLine("InFlight: " + InFlight + ", Enabled: " + cfg.Enabled + ", Preset: " + WutheringTidesConfig.PresetNames[cfg.Preset] + ", Quality: " + WutheringTidesConfig.QualityNames[cfg.Quality]);
+            sb.AppendLine("VR HMD active: " + GameUi.HmdActive + ", XR camera active: " + bridge.IsXrActive + ", ActiveCam: " + (activeMainCam != null ? activeMainCam.name + " (stereo=" + activeMainCam.stereoEnabled + ")" : "null"));
+            if (GameUi.HmdActive) sb.AppendLine(VrTabletShared.Describe());
             sb.AppendLine("GPU Ocean Supported: " + ocean.Supported + ", Visible: " + ocean.IsVisible + ", Layer: " + bridge.WaterLayer);
             sb.AppendLine("Vanilla water suppressed: " + bridge.VanillaWaterSuppressed + " (renderers: " + bridge.SuppressedRendererCount + ")");
             sb.AppendLine("WutheringWinds link -> Official API: " + bridge.WutheringWindsOfficialApi + ", WW 1.5 fallback: " + bridge.WutheringWindsFallbackBound + ", Active source WW: " + lastWeather.FromWutheringWinds);

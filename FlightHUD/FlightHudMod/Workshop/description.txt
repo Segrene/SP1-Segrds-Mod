@@ -1,7 +1,14 @@
 [h1]Fly with the HUD, even in third person[/h1]
 Press [b]F9[/b] to hide the default SimplePlanes interface and keep the view shown above. Bank over a runway or swing the camera around your aircraft. The horizon and pitch ladder stay level with the world, and the minimap follows your aircraft as you look around.
 
-[h2]New in 1.22 - Fly with WutheringWinds[/h2]
+[h2]1.23 - PC VR support[/h2]
+In VR, use [b]MAP[/b] for the moving map and [b]WORLD[/b] to plan a route. Tap to add a waypoint, drag a marker to move it, or switch to PAN to move the map without adding points. Use [b]MOD > FlightHUD[/b] to adjust the headset display and minimap. Route markers now have depth in VR.
+
+[b]Flashing lights[/b] With WutheringWinds, a lightning strike can distort the route display and trigger false STALL and PULL UP warnings until the interference clears.
+
+On the shared VR tablet, select a mod from the list to open its settings. Use [b]LIST[/b] to return, [b]NIGHT[/b] to dim the tablet and [b]BRT + / -[/b] to fine-tune brightness. After hiding it in flight, press [b]B[/b] and select [b]MOD TABLET[/b].
+
+[h2]Fly with WutheringWinds[/h2]
 Install [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899]WutheringWinds[/url] to see weather on the minimap and World Map. Use [b]Weather radar (WXR)[/b] to show storm cells and wind. Watch the countdown as you approach a cell and look for [b]IN CELL[/b] once inside. Depending on your weather settings, lightning can trigger warnings, distort the display and briefly knock out individual instruments.
 
 [h2]Keep aircraft labels from overlapping the HUD[/h2]

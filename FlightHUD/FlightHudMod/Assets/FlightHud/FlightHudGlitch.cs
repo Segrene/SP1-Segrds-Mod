@@ -16,6 +16,9 @@ public partial class FlightHud
     static string extGlitchLabel = "";
     static string extGlitchSublabel = "";
     static int extGlitchSeed = 1009;
+    static int faultRoll, faultMask;
+    static float faultHold;
+    static bool StrikeActive => extGlitchRemaining > 0f && extGlitchIntensity > 0.01f;
 
     static float extStaticIntensity;
     static float extStaticRemaining;
@@ -46,6 +49,8 @@ public partial class FlightHud
         extGlitchLabel = label ?? "AVIONICS INTERFERENCE";
         extGlitchSublabel = sublabel ?? "";
         extGlitchSeed = seed != 0 ? seed : (int)(Time.frameCount * 265443576 + 9176);
+        faultRoll = 0;
+        RollWarningFault();
     }
 
     /// <summary>
@@ -125,6 +130,7 @@ public partial class FlightHud
         if (extGlitchRemaining > 0f)
         {
             extGlitchRemaining = Mathf.Max(0f, extGlitchRemaining - dt);
+            if (StrikeActive && (faultHold -= dt) <= 0f) RollWarningFault();
             if (extGlitchRemaining <= 0f)
             {
                 extGlitchIntensity = 0f;
@@ -237,7 +243,7 @@ public partial class FlightHud
         extHudRenderedFrame = Time.frameCount;
 
         float age = extGlitchDuration > 0f ? (extGlitchDuration - extGlitchRemaining) : 99f;
-        bool inBurst = extGlitchRemaining > 0f && extGlitchIntensity > 0.01f;
+        bool inBurst = StrikeActive;
         CrtWarpParams p = BuildCrtParams(level, inBurst, age);
 
         // 1. Sparse stroke-vector CRT glitch: tear, stretch/shrink, bend/kink, and snap/bridge together
@@ -246,6 +252,7 @@ public partial class FlightHud
 
         // 2. Warp labels cleanly along the same field + sparse phosphor flicker & digit scramble
         WarpCrtLabelList(lbls, p);
+        WarpRoute(p, inBurst);
 
         // 3. Minimal sparse monochrome phosphor retrace lines & minimap static
         if (inBurst || extStaticIntensity > 0.35f)
@@ -253,6 +260,105 @@ public partial class FlightHud
 
         // 4. Native FlightHUD alert banner
         DrawExternalGlitchBanner(inBurst, p);
+    }
+
+    // Keep both eyes on the same fault pattern. Split world strokes in screen
+    // space, retaining reciprocal depth at the break and never joining gates.
+    void WarpRoute(CrtWarpParams p, bool inBurst)
+    {
+        int key = p.Seed ^ (p.BandTick * 265443576);
+        float strength = inBurst ? Mathf.Clamp01(p.Level * 1.35f) : 0f;
+        int count = routeSegs.Count;
+        for (int i = 0; i < count; i++)
+        {
+            Seg s = routeSegs[i];
+            float tear = s.InvZA > 0f ? strength : 0f;
+            int salt = 731 + i * 17;
+            bool split = (s.B - s.A).sqrMagnitude > 144f * p.Scale * p.Scale &&
+                         GlitchHash01(key, salt) < tear * 0.65f;
+            s.A = RouteWarp(s.A, p, key, tear);
+            s.B = RouteWarp(s.B, p, key, tear);
+            float gain = RouteGain(key, i, p.Level);
+            s.CA.a *= gain;
+            s.CB.a *= gain;
+            if (split && gain > 0f)
+            {
+                float t = 0.22f + 0.56f * GlitchHash01(key, salt + 1);
+                Vector2 cut = Vector2.Lerp(s.A, s.B, t);
+                float depth = Mathf.Lerp(s.InvZA, s.InvZB, t);
+                float sign = GlitchHash01(key, salt + 2) < 0.5f ? -1f : 1f;
+                Vector2 slip = new Vector2(sign * (10f + 22f * GlitchHash01(key, salt + 3)),
+                    6f * GlitchHashSigned(key, salt + 4)) * (tear * p.Scale);
+                Seg tail = s;
+                s.B = cut;
+                tail.A = cut + slip;
+                tail.B += slip;
+                s.InvZB = tail.InvZA = depth;
+                routeSegs.Add(tail);
+            }
+            routeSegs[i] = s;
+        }
+        count = routeLabels.Count;
+        for (int i = 0; i < count; i++)
+        {
+            Lbl l = routeLabels[i];
+            l.P = RouteWarp(l.P, p, key, strength);
+            l.C.a *= RouteGain(key, i + 127, p.Level);
+            routeLabels[i] = l;
+            // A displaced, dim second trace without changing waypoint IDs or ranges.
+            if (strength > 0f && l.C.a > 0.01f && GlitchHash01(key, i + 991) < 0.68f * strength)
+            {
+                l.P += new Vector2(24f * GlitchHashSigned(key, i + 1017), -5f) * (strength * p.Scale);
+                l.C.a *= 0.42f * strength;
+                routeLabels.Add(l);
+            }
+        }
+    }
+
+    static Vector2 RouteWarp(Vector2 point, CrtWarpParams p, int key, float strength)
+    {
+        Vector2 warped = ApplyBaseCrtField(point, p, 731);
+        if (strength <= 0f) return warped;
+        // Narrow scan bands break up even small rings, unlike full-height HUD bands.
+        int row = Mathf.FloorToInt(point.y / (9f * p.Scale));
+        return warped + new Vector2(26f * GlitchHashSigned(key, row * 53 + 17),
+            7f * GlitchHashSigned(key, row * 31 + 7)) * (strength * p.Scale);
+    }
+
+    static float RouteGain(int key, int index, float level)
+    {
+        float r = GlitchHash01(key, index * 41 + 317);
+        return Mathf.Lerp(1f, r < 0.16f ? 0f : 0.5f + 0.5f * r, Mathf.Clamp01(level));
+    }
+
+    // Sample independently of the aircraft, frame rate and eye being rendered.
+    // Both bits may be clear or set, and the same combination may repeat.
+    static void RollWarningFault()
+    {
+        int salt = ++faultRoll * 37;
+        faultMask = Mathf.Min(3, (int)(GlitchHash01(extGlitchSeed, salt) * 4f));
+        faultHold = Mathf.Lerp(0.16f, 0.30f, GlitchHash01(extGlitchSeed, salt + 1));
+    }
+
+    void DrawWarningFault(Vector2 point, int size, bool showPull, bool showStall)
+    {
+        // One moving centre for both legends. Only their brightness varies independently.
+        int key = extGlitchSeed ^ (Mathf.FloorToInt(extGlitchClock * 14f) * 265443576);
+        float strength = Mathf.Clamp01(ExternalGlitchLevel);
+        point += new Vector2(GlitchHashSigned(key, 313) * 7f, GlitchHashSigned(key, 314) * 3f)
+            * (strength * S);
+        if (showPull)
+        {
+            Color ink = cfg.PullColor;
+            ink.a *= 1f - 0.52f * strength * GlitchHash01(key, 315);
+            Label(point, "PULL UP", size, TextAnchor.MiddleCenter, ink, false);
+        }
+        if (showStall)
+        {
+            Color ink = cfg.StallColor;
+            ink.a *= 1f - 0.52f * strength * GlitchHash01(key, 729);
+            Label(point, "STALL", size, TextAnchor.MiddleCenter, ink, false);
+        }
     }
 
     void DistortStrokeList(List<Seg> list, CrtWarpParams p, bool isFar)
@@ -660,7 +766,7 @@ public partial class FlightHud
         float invSlices = 1f / slices;
         Color baseTint = ready ? Color.white : (Color)TerrainChart.Ocean;
 
-        GL.Begin(GL.QUADS);
+        PBegin();
         for (int s = 0; s < slices; s++)
         {
             float y0 = -1f + 2f * (s * invSlices);
@@ -672,7 +778,7 @@ public partial class FlightHud
 
             if (blanked)
             {
-                GL.Color(new Color(0.02f, 0.05f, 0.07f, 1f));
+                PColor(new Color(0.02f, 0.05f, 0.07f, 1f));
                 EmitMapSliceQuad(y0, y1, 0f, 0f, 1f, false);
                 continue;
             }
@@ -684,20 +790,20 @@ public partial class FlightHud
                 Mathf.Clamp01(baseTint.g * flick),
                 Mathf.Clamp01(baseTint.b * flick),
                 1f);
-            GL.Color(col);
+            PColor(col);
             EmitMapSliceQuad(y0, y1, shX, shY, scX, ready);
 
             // Digital RGB chromatic shear ghost on torn terrain slices
             if (ready && chroma)
             {
                 float split = 0.08f * Mathf.Clamp(level, 0.3f, 1.6f);
-                GL.Color(new Color(1.0f, 0.18f, 0.38f, Mathf.Clamp01(0.28f * level)));
+                PColor(new Color(1.0f, 0.18f, 0.38f, Mathf.Clamp01(0.28f * level)));
                 EmitMapSliceQuad(y0, y1, shX + split, shY, scX, true);
-                GL.Color(new Color(0.12f, 0.96f, 1.0f, Mathf.Clamp01(0.28f * level)));
+                PColor(new Color(0.12f, 0.96f, 1.0f, Mathf.Clamp01(0.28f * level)));
                 EmitMapSliceQuad(y0, y1, shX - split, shY, scX, true);
             }
         }
-        GL.End();
+        PEnd();
     }
 
     void EmitMapSliceQuad(float y0, float y1, float shiftX, float shiftY, float scaleX, bool ready)
@@ -717,10 +823,10 @@ public partial class FlightHud
         Vector2 p11 = map.Center + new Vector2(1f, y1) * map.Half;
         Vector2 p10 = map.Center + new Vector2(1f, y0) * map.Half;
 
-        GL.TexCoord2(uv00.x, uv00.y); GL.Vertex3(p00.x, p00.y, 0f);
-        GL.TexCoord2(uv01.x, uv01.y); GL.Vertex3(p01.x, p01.y, 0f);
-        GL.TexCoord2(uv11.x, uv11.y); GL.Vertex3(p11.x, p11.y, 0f);
-        GL.TexCoord2(uv10.x, uv10.y); GL.Vertex3(p10.x, p10.y, 0f);
+        PTex(uv00.x, uv00.y); PVertex(p00.x, p00.y);
+        PTex(uv01.x, uv01.y); PVertex(p01.x, p01.y);
+        PTex(uv11.x, uv11.y); PVertex(p11.x, p11.y);
+        PTex(uv10.x, uv10.y); PVertex(p10.x, p10.y);
     }
 
     // Overlays crisp animated pixel static snow, corrupted digital macroblocks, and scan bars inside the minimap.
@@ -742,32 +848,32 @@ public partial class FlightHud
         if (noiseTex != null)
         {
             mapMaterial.mainTexture = noiseTex;
-            if (mapMaterial.SetPass(0))
+            if (PSetPass(mapMaterial))
             {
                 float tile = Mathf.Lerp(1.1f, 2.2f, GlitchHash01(key, 3));
                 float uOff = GlitchHash01(key, 7);
                 float vOff = GlitchHash01(key, 11);
                 float snowAlpha = Mathf.Clamp(level * 0.42f, 0.06f, 0.56f);
 
-                GL.Begin(GL.QUADS);
-                GL.Color(new Color(1f, 1f, 1f, snowAlpha));
-                GL.TexCoord2(uOff, vOff);               GL.Vertex3(minX, minY, 0f);
-                GL.TexCoord2(uOff, vOff + tile);        GL.Vertex3(minX, maxY, 0f);
-                GL.TexCoord2(uOff + tile, vOff + tile); GL.Vertex3(maxX, maxY, 0f);
-                GL.TexCoord2(uOff + tile, vOff);        GL.Vertex3(maxX, minY, 0f);
-                GL.End();
+                PBegin();
+                PColor(new Color(1f, 1f, 1f, snowAlpha));
+                PTex(uOff, vOff);               PVertex(minX, minY);
+                PTex(uOff, vOff + tile);        PVertex(minX, maxY);
+                PTex(uOff + tile, vOff + tile); PVertex(maxX, maxY);
+                PTex(uOff + tile, vOff);        PVertex(maxX, minY);
+                PEnd();
             }
         }
 
         // 2. Digital corrupted macroblocks (coarse 16x16 grid tiles) + sharp digital scan tears
         mapMaterial.mainTexture = Texture2D.whiteTexture;
-        if (!mapMaterial.SetPass(0)) return;
+        if (!PSetPass(mapMaterial)) return;
 
         const int grid = 16;
         float cell = span / grid;
         int blockCount = Mathf.Clamp(Mathf.RoundToInt(16f * level), 4, 26);
 
-        GL.Begin(GL.QUADS);
+        PBegin();
         for (int i = 0; i < blockCount; i++)
         {
             int gx = Mathf.FloorToInt(GlitchHash01(key + 17, i * 19 + 1) * grid);
@@ -790,11 +896,11 @@ public partial class FlightHud
             else if (pick < 0.88f) c = new Color(1.00f, 0.18f, 0.62f, a * 0.68f);                    // chroma magenta
             else                   c = new Color(0.96f, 0.99f, 1.00f, a * 0.78f);                    // white flash tile
 
-            GL.Color(c);
-            GL.TexCoord2(0f, 0f); GL.Vertex3(x0, y0, 0f);
-            GL.TexCoord2(0f, 1f); GL.Vertex3(x0, y1, 0f);
-            GL.TexCoord2(1f, 1f); GL.Vertex3(x1, y1, 0f);
-            GL.TexCoord2(1f, 0f); GL.Vertex3(x1, y0, 0f);
+            PColor(c);
+            PTex(0f, 0f); PVertex(x0, y0);
+            PTex(0f, 1f); PVertex(x0, y1);
+            PTex(1f, 1f); PVertex(x1, y1);
+            PTex(1f, 0f); PVertex(x1, y0);
         }
 
         // Sharp horizontal digital scanline sync tears spanning the minimap
@@ -807,13 +913,13 @@ public partial class FlightHud
             Color tc = (i & 1) == 0
                 ? new Color(0.32f, 0.98f, 1.0f, Mathf.Clamp01(level * 0.58f))
                 : new Color(1.0f, 0.98f, 0.96f, Mathf.Clamp01(level * 0.52f));
-            GL.Color(tc);
-            GL.TexCoord2(0f, 0f); GL.Vertex3(minX, ty, 0f);
-            GL.TexCoord2(0f, 1f); GL.Vertex3(minX, ty1, 0f);
-            GL.TexCoord2(1f, 1f); GL.Vertex3(maxX, ty1, 0f);
-            GL.TexCoord2(1f, 0f); GL.Vertex3(maxX, ty, 0f);
+            PColor(tc);
+            PTex(0f, 0f); PVertex(minX, ty);
+            PTex(0f, 1f); PVertex(minX, ty1);
+            PTex(1f, 1f); PVertex(maxX, ty1);
+            PTex(1f, 0f); PVertex(maxX, ty);
         }
-        GL.End();
+        PEnd();
     }
 
     void DrawExternalGlitchBanner(bool inBurst, CrtWarpParams p)

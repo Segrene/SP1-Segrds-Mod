@@ -51,9 +51,11 @@ internal class SpOceanBridge
     FieldInfo fCloudCov, fAtmosFog;
     PropertyInfo pCloudCov, pAtmosFog;
 
-    // CameraManagerScript
+    // CameraManagerScript & XRCameraManagerScript
     Type tCamMgr;
-    PropertyInfo pCamInst, pCamMain;
+    PropertyInfo pCamInst, pCamMain, pCamXrMgr;
+    FieldInfo fXrCamInst;
+    PropertyInfo pXrCamEnabled, pXrCamMain;
 
     // Vanilla Water (TasharenWater, WaterScript, WaterReflectionClipPlaneScript)
     Type tTasharenWater, tWaterScript, tReflClip;
@@ -129,6 +131,7 @@ internal class SpOceanBridge
     public int CachedBuoyancyCount { get { return cachedBuoyancy.Length; } }
     public int TrackedShipCount { get { return trackedShips.Count; } }
     public int ActiveShipCount { get { return lastActiveShipCount; } }
+    public bool IsXrActive { get; private set; }
 
     public void Resolve()
     {
@@ -195,12 +198,20 @@ internal class SpOceanBridge
             }
         }
 
-        // CameraManagerScript
+        // CameraManagerScript & XRCameraManagerScript (VR)
         tCamMgr = GameUi.FindType("Assets.Scripts.Levels.Camera.CameraManagerScript");
         if (tCamMgr != null)
         {
             pCamInst = tCamMgr.GetProperty("Instance", AnyStatic);
             pCamMain = tCamMgr.GetProperty("MainCamera", AnyInst);
+            pCamXrMgr = tCamMgr.GetProperty("XRCameraManager", AnyInst);
+        }
+        var tXrCam = GameUi.FindType("Assets.Scripts.XR.XRCameraManagerScript");
+        if (tXrCam != null)
+        {
+            fXrCamInst = tXrCam.GetField("_instance", AnyStatic);
+            pXrCamEnabled = tXrCam.GetProperty("XrCamerasEnabled", AnyInst);
+            pXrCamMain = tXrCam.GetProperty("MainCamera", AnyInst);
         }
 
         // Vanilla water scripts
@@ -272,18 +283,66 @@ internal class SpOceanBridge
 
     public Camera GetMainCamera()
     {
-        if (pCamInst != null && pCamMain != null)
+        IsXrActive = false;
+        if (pCamInst != null)
         {
             try
             {
                 object mgr = pCamInst.GetValue(null, null);
                 if (mgr != null)
                 {
-                    var cam = pCamMain.GetValue(mgr, null) as Camera;
-                    if (cam != null) return cam;
+                    if (pCamXrMgr != null && pXrCamEnabled != null && pXrCamMain != null)
+                    {
+                        var xrMgr = pCamXrMgr.GetValue(mgr, null) as UnityEngine.Object;
+                        if (xrMgr != null)
+                        {
+                            object en = pXrCamEnabled.GetValue(xrMgr, null);
+                            if (en is bool && (bool)en)
+                            {
+                                var xrCam = pXrCamMain.GetValue(xrMgr, null) as Camera;
+                                if (xrCam != null)
+                                {
+                                    IsXrActive = true;
+                                    return xrCam;
+                                }
+                            }
+                        }
+                    }
+                    if (pCamMain != null)
+                    {
+                        var cam = pCamMain.GetValue(mgr, null) as Camera;
+                        if (cam != null && cam.isActiveAndEnabled) return cam;
+                    }
                 }
             }
             catch (Exception) { }
+        }
+        if (fXrCamInst != null && pXrCamEnabled != null && pXrCamMain != null)
+        {
+            try
+            {
+                var xrMgr = fXrCamInst.GetValue(null) as UnityEngine.Object;
+                if (xrMgr != null)
+                {
+                    object en = pXrCamEnabled.GetValue(xrMgr, null);
+                    if (en is bool && (bool)en)
+                    {
+                        var xrCam = pXrCamMain.GetValue(xrMgr, null) as Camera;
+                        if (xrCam != null)
+                        {
+                            IsXrActive = true;
+                            return xrCam;
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+        Camera active = GameUi.ActiveMainCamera;
+        if (active != null)
+        {
+            IsXrActive = active.stereoEnabled || GameUi.HmdActive;
+            return active;
         }
         return Camera.main;
     }

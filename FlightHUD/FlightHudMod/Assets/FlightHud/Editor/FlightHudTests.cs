@@ -306,12 +306,15 @@ public static partial class FlightHudTests
             CheckMarkers(hud, camera);
             CheckInstruments(hud, camera);
             CheckMap(hud);
+            CheckMovingRunways(hud);
             CheckAircraftStatus(hud);
             CheckSimultaneousMarkers(hud, camera);
             CheckRouteAndPlanner(hud, camera);
             CheckExternalGlitch(hud);
             CheckWeatherRadar(hud);
             CheckFtLabels(root, camera);
+            CheckHmd(hud);
+            CheckFlatText(hud);
             labels.Clear();
             Set(hud, "stall", false);
             Set(hud, "pullUp", false);
@@ -465,7 +468,32 @@ public static partial class FlightHudTests
             Call(hud, "Line", new Vector2(400f, 300f + i * 36f), new Vector2(800f, 300f + i * 36f), 2f, Color.green, true);
         Call(hud, "Line", new Vector2(400, 500), new Vector2(800, 500), 2f, Color.green, false);
         Call(hud, "Label", new Vector2(300, 500), "TAS 412", 18, TextAnchor.MiddleLeft, Color.green, false, 0f);
+        var routeLines = (IList)Read(hud, "routeSegs");
+        var waypoints = (IList)Read(hud, "routeLabels");
+        routeLines.Clear();
+        waypoints.Clear();
+        for (int i = 0; i < 20; i++)
+            Call(hud, "RouteStroke", new Vector2(300, 500 + i * 10), new Vector2(620, 530 + i * 10),
+                2f, Color.cyan, 0.1f, 0.001f);
+        waypoints.Add(lbls[lbls.Count - 1]);
         Call(hud, "ApplyExternalGlitch");
+        Vector2 warped = (Vector2)Read(routeLines[0], "A");
+        Check(warped != new Vector2(300, 500) && warped == (Vector2)Read(waypoints[0], "P") &&
+            (string)Read(waypoints[0], "S") == "TAS 412", "route and label follow one CRT field, ID intact");
+        int tails = 0;
+        bool torn = true;
+        for (int i = 0; i < 20; i++)
+        {
+            float cut = (float)Read(routeLines[i], "InvZB");
+            if (cut == 0.001f) continue;
+            var tail = routeLines[20 + tails++];
+            torn &= cut > 0.001f && cut < 0.1f && cut == (float)Read(tail, "InvZA") &&
+                (float)Read(tail, "InvZB") == 0.001f &&
+                Vector2.Distance((Vector2)Read(routeLines[i], "B"), (Vector2)Read(tail, "A")) >= 4.99f;
+        }
+        Check(torn && tails >= 5 && routeLines.Count == 20 + tails, "strike separates world route shards without depth jumps: " + tails);
+        routeLines.Clear();
+        waypoints.Clear();
 
         Check(far.Count >= 6 && far.Count <= 34, "sparse CRT stroke count stays lean: " + far.Count);
         float minLen = float.MaxValue, maxLen = 0f, maxDeltaY = 0f;
@@ -512,6 +540,62 @@ public static partial class FlightHudTests
         FlightHud.SetExternalStatic(0.6f, "STATIC CHARGE", 0.5f);
         FlightHud.ClearExternalGlitch();
         Check(FlightHud.ExternalGlitchLevel == 0f, "clear external glitch resets to 0");
+
+        var lamps = typeof(FlightHud).GetField("faultMask", BindingFlags.Static | BindingFlags.NonPublic);
+        var hold = typeof(FlightHud).GetField("faultHold", BindingFlags.Static | BindingFlags.NonPublic);
+        var roll = typeof(FlightHud).GetMethod("RollWarningFault", BindingFlags.Static | BindingFlags.NonPublic);
+        int DrawFault(bool real)
+        {
+            Set(hud, "stall", real);
+            Set(hud, "pullUp", real);
+            lbls.Clear();
+            Call(hud, "BuildWarnings");
+            int mask = 0;
+            foreach (var label in lbls)
+            {
+                string txt = (string)Read(label, "S");
+                if (txt == "PULL UP") mask |= 1;
+                if (txt == "STALL") mask |= 2;
+            }
+            return mask;
+        }
+        FlightHud.SetLightningAlert(0);
+        FlightHud.SetExternalStatic(0.9f, "STATIC CHARGE", 0.5f);
+        Check(DrawFault(false) == 0, "pre-strike static cannot generate false warnings");
+        FlightHud.TriggerExternalGlitch(1f, 4f, "", "", 1337);
+        var clock = typeof(FlightHud).GetField("extGlitchClock", BindingFlags.Static | BindingFlags.NonPublic);
+        float savedClock = (float)clock.GetValue(null);
+        float scale = (float)Read(hud, "S"), height = (float)Read(hud, "H");
+        Vector2 centre = new Vector2((float)Read(hud, "W") * 0.5f,
+            height - (height * (float)Read(Prop(hud, "cfg"), "TapeY") + 80f * scale));
+        float maxShake = 0f, minAlpha = 1f;
+        bool valid = true, repeat = false;
+        int seen = 0, prev = -1;
+        for (int i = 0; i < 96; i++)
+        {
+            int mask = (int)lamps.GetValue(null);
+            float duration = (float)hold.GetValue(null);
+            clock.SetValue(null, i * 0.25f);
+            valid &= duration >= 0.16f && duration <= 0.30f && DrawFault(false) == mask && DrawFault(true) == mask;
+            foreach (var label in lbls)
+            {
+                Vector2 offset = ((Vector2)Read(label, "P") - centre) / scale;
+                valid &= Mathf.Abs(offset.x) <= 7.01f && Mathf.Abs(offset.y) <= 3.01f;
+                maxShake = Mathf.Max(maxShake, Mathf.Abs(offset.x));
+                minAlpha = Mathf.Min(minAlpha, ((Color)Read(label, "C")).a);
+            }
+            if (mask == 3)
+                valid &= ((Vector2)Read(lbls[0], "P")).Equals((Vector2)Read(lbls[1], "P"));
+            seen |= 1 << mask;
+            repeat |= mask == prev;
+            prev = mask;
+            roll.Invoke(null, null);
+        }
+        clock.SetValue(null, savedClock);
+        Check(valid && seen == 15 && repeat, "four repeatable warning faults at 160-300 ms, identical centres during overlap");
+        Check(maxShake > 5f && minAlpha < 0.65f, "increased warning jitter and brightness variation during strikes");
+        FlightHud.ClearExternalGlitch();
+        Check(DrawFault(false) == 0, "warning fault clears immediately");
     }
 
     static void CheckWeatherRadar(FlightHud hud)

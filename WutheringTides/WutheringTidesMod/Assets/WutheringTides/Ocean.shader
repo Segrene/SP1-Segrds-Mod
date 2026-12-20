@@ -124,6 +124,7 @@ Shader "Hidden/WutheringTides/Ocean"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile _ STEREO_INSTANCING_ON
             #pragma target 3.5
 
             sampler2D _DetailTex;
@@ -151,6 +152,7 @@ Shader "Hidden/WutheringTides/Ocean"
             struct appdata
             {
                 float4 vertex : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct v2f
@@ -160,11 +162,15 @@ Shader "Hidden/WutheringTides/Ocean"
                 float3 waveNormal : TEXCOORD1;
                 float4 waveData : TEXCOORD2; // x = localBaseX, y = localBaseZ, z = jacobian, w = crestHeight
                 UNITY_FOG_COORDS(3)
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             v2f vert(appdata v)
             {
                 v2f o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_INITIALIZE_OUTPUT(v2f, o);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 float3 localPos, waveN;
                 float jac, crestH;
                 float2 baseXZ;
@@ -181,6 +187,7 @@ Shader "Hidden/WutheringTides/Ocean"
 
             half4 frag(v2f i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 toCam = _WorldSpaceCameraPos - i.worldPos;
                 float dist = length(toCam);
                 float3 V = toCam / max(dist, 0.001);
@@ -403,22 +410,28 @@ Shader "Hidden/WutheringTides/Ocean"
             #pragma vertex vertShadow
             #pragma fragment fragShadow
             #pragma multi_compile_shadowcaster
+            #pragma multi_compile _ STEREO_INSTANCING_ON
             #pragma target 3.5
 
             struct appdata_s
             {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct v2f_s
             {
                 V2F_SHADOW_CASTER;
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             v2f_s vertShadow(appdata_s v)
             {
                 v2f_s o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_INITIALIZE_OUTPUT(v2f_s, o);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 float3 localPos, waveN;
                 float jac, crestH;
                 float2 baseXZ;
@@ -431,6 +444,7 @@ Shader "Hidden/WutheringTides/Ocean"
 
             float4 fragShadow(v2f_s i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 SHADOW_CASTER_FRAGMENT(i)
             }
             ENDCG

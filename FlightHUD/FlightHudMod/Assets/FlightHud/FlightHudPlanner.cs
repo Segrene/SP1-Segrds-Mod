@@ -107,7 +107,12 @@ public partial class FlightHud
 
     void FitPlan()
     {
-        Vector2 min = XZ(ac.GlobalPosition), max = min;
+        FitPlanAround(XZ(ac.GlobalPosition));
+    }
+
+    void FitPlanAround(Vector2 player)
+    {
+        Vector2 min = player, max = min;
         if (route.Points.Count == 0)
         {
             try
@@ -128,6 +133,7 @@ public partial class FlightHud
             catch (Exception) { }
             foreach (var airport in airports)
             {
+                if (airport.Hidden) continue;
                 min = Vector2.Min(min, airport.Position);
                 max = Vector2.Max(max, airport.Position);
             }
@@ -151,7 +157,7 @@ public partial class FlightHud
 
     void OpenPlanner()
     {
-        if (!haveData || !Alive(ac)) return;
+        if (!haveData || !Alive(ac) || hmdView) return;   // 마우스 전용 (VR 에서는 열지 않는다)
         PlannerLayout();
         ReadAirports();
         if (metresPerPixel <= 0) FitPlan();
@@ -163,6 +169,7 @@ public partial class FlightHud
     void ClosePlanner()
     {
         worldOpen = pressed = dragging = confirmClear = false;
+        navPressed = navDelete = navConfirm = false;
         GameKeyboard.Release();
     }
 
@@ -255,7 +262,7 @@ public partial class FlightHud
 
     void OnApplicationFocus(bool focused)
     {
-        if (!focused) pressed = dragging = false;
+        if (!focused) pressed = dragging = navPressed = navDelete = navConfirm = false;
     }
 
     int VisibleRows => Mathf.Max(1, Mathf.FloorToInt((plot.height - 335f) / 38f));

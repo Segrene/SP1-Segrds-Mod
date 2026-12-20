@@ -1,0 +1,4 @@
+AceCamera 1.6 - PC VR support
+
+Added profile controls on the VR kneeboard. Separated desktop camera settings from headset controls and disabled dynamic FOV in VR.
+Use the shared VR tablet to browse mods, scroll through settings and adjust brightness. The same download works on desktop and in PC VR.

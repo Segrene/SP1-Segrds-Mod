@@ -1,5 +1,10 @@
-[h1]WutheringWinds 1.0[/h1]
+[h1]WutheringWinds 1.1[/h1]
 Practice a crosswind landing, climb through a cloud deck or fly into the center of a thunderstorm. Wind, turbulence and vertical drafts affect how your aircraft handles.
+
+[h2]1.1 - PC VR support[/h2]
+Clouds, rain and lightning now render in stereo. Adjust presets and weather effects on the VR kneeboard. Weather effects leave headset rotation under your control.
+
+On the shared VR tablet, select a mod from the list to open its settings. Use [b]LIST[/b] to return, [b]NIGHT[/b] to dim the tablet and [b]BRT + / -[/b] to fine-tune brightness. After hiding it in flight, press [b]B[/b] and select [b]MOD TABLET[/b].
 
 [h2]Getting started[/h2]
 Enable the mod, restart SimplePlanes and open [b]WW[/b] in flight. Choose one of 16 presets. Try Calm for a gentle breeze, Crosswind for approaches, Sea Fog for low visibility, or Tempest for towering storm cells. New installations start with Yinshi.
@@ -16,5 +21,5 @@ Works on its own. Add [b]WutheringTides[/b] in Auto mode to drive the sea with t
 
 [b]Flashing lights[/b] occur during thunderstorms. Choose Clear or Calm to fly without lightning.
 
-First public release. Source and feedback: https://github.com/Segrene/SP1-Segrds-Mod
+Source and feedback: https://github.com/Segrene/SP1-Segrds-Mod
 Unofficial mod. AI tools assisted with code and documentation.

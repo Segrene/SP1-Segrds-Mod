@@ -8,7 +8,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
-public static class AceCameraTests
+public static partial class AceCameraTests
 {
     static int passed;
     static int failed;
@@ -45,6 +45,7 @@ public static class AceCameraTests
         Run("VelocityTailSlideContinuity", TestVelocityTailSlideContinuity);
         Run("ExternalWeatherMotion", TestExternalWeatherMotion);
         Run("LevelHorizon", TestLevelHorizon);
+        Run("VrTabletMenu", TestVrTabletMenu);
 
         Debug.Log(string.Format("[AceCameraTests] finished: passed={0}, failed={1}", passed, failed));
         if (failed > 0)
@@ -1026,7 +1027,7 @@ public static class AceCameraTests
         Check((third.CameraPosition - first.CameraPosition).magnitude < 1e-5f, "repeated zero-dt reapply drifted");
     }
 
-    // Verifies that the chase-camera update math evaluates identically to our
+    // Verifies that ChaseCameraController.Update() lines 64-85 evaluate identically to our
     // finalPos and finalRot when _deltaRotation = (0,0) and dummyAnchor is configured by ResolveAnchorCallback.
     static void TestChaseIdentityMathReproducesExactPose()
     {
@@ -1057,7 +1058,7 @@ public static class AceCameraTests
             Vector3 finalPos = testPositions[r % testPositions.Length];
             Vector3 panOffset = testPans[r % testPans.Length];
             float dist = 18.5f;
-            float stepDt = 0.016f;
+            float num = 0.016f;
 
             // Setup as in ResolveAnchorCallback
             Vector3 finalUp = finalRot * Vector3.up;
@@ -1068,14 +1069,13 @@ public static class AceCameraTests
             Quaternion anchorRot = finalRot;
             Vector2 deltaRot = Vector2.zero;
 
-            // Evaluate the chase camera follow-smoothing pass with zero user delta
-            Quaternion desiredRot = anchorRot * Quaternion.Euler(deltaRot.x, deltaRot.y, 0f);
-            float blend = 3f * stepDt;
-            sharedRot = Quaternion.Slerp(sharedRot, desiredRot, blend);
-            Vector3 targetPos = anchorPos + panOffset;
-            Vector3 camPos = targetPos - sharedRot * Vector3.forward * sharedDist;
-            cameraUp = Vector3.Lerp(cameraUp, anchorRot * Vector3.up, blend);
-            Quaternion camRot = Quaternion.LookRotation((targetPos - camPos).normalized, cameraUp);
+            // Simulate ChaseCameraController.Update() lines 64-85 verbatim
+            Quaternion b = anchorRot * Quaternion.Euler(deltaRot.x, deltaRot.y, 0f);
+            sharedRot = Quaternion.Slerp(sharedRot, b, 3f * num);
+            Vector3 position = anchorPos + panOffset;
+            Vector3 camPos = position - sharedRot * Vector3.forward * sharedDist;
+            cameraUp = Vector3.Lerp(cameraUp, anchorRot * Vector3.up, 3f * num);
+            Quaternion camRot = Quaternion.LookRotation((position - camPos).normalized, cameraUp);
 
             float posErr = (camPos - finalPos).magnitude;
             float rotErr = Quaternion.Angle(camRot, finalRot);

@@ -193,8 +193,10 @@ public partial class FlightHud
     void DrawChartAirports()
     {
         airportTags.Clear();
+        TrackAirports();
         foreach (var airport in airports)
         {
+            if (airport.Hidden) continue;
             Vector2 p = OnChart(airport.Position);
             if (!plot.Contains(p)) continue;
             var old = GUI.matrix;

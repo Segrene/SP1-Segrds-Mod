@@ -7,7 +7,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
-public static class ViewDistanceTests
+public static partial class ViewDistanceTests
 {
     static int passed;
     static int failed;
@@ -26,6 +26,9 @@ public static class ViewDistanceTests
         Run("ProximityGuardsAndClamps", TestProximityGuardsAndClamps);
         Run("ParsingFormattingAndButtonLabel", TestParsingFormattingAndButtonLabel);
         Run("ConfigRoundTripNonFiniteAndPresets", TestConfigRoundTripNonFiniteAndPresets);
+        Run("XrCameraRanges", TestXrCameraRanges);
+        Run("DistantVisibility", TestDistantVisibility);
+        Run("VrTabletMenu", TestVrTabletMenu);
 
         Debug.Log(string.Format("[ViewDistanceTests] finished: passed={0}, failed={1}", passed, failed));
         if (failed > 0)

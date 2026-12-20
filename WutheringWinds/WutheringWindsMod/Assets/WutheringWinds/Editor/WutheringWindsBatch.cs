@@ -18,7 +18,7 @@ public static class WutheringWindsBatch
     const string ModAuthor = "Segrene";
     const string ModDescription = "Fly through moving volumetric clouds, local showers and turbulent storm cells. Rain refracts the cockpit view, gusts affect flight and lightning can disrupt instruments or damage the aircraft. Includes classic cloud and rain options.";
     const int ModVersionMajor = 1;
-    const int ModVersionMinor = 0;
+    const int ModVersionMinor = 1;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     const string WorkshopTitle = "WutheringWinds";

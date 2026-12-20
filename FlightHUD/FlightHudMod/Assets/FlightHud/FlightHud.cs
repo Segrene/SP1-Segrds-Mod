@@ -1,4 +1,6 @@
-// FlightHud.cs - SimplePlanes 시점별 비행 HUD 모드 스크립트. v1.18
+// FlightHud.cs - SimplePlanes 시점별 비행 HUD 모드 스크립트. v1.23
+//
+// VR 헤드셋 (1.23): VR 프로필([hmd])로 HUD 를 머리 앞 3D 메시로 그린다 (FlightHudHmd.cs). 메뉴는 ModUi Kit 1.8 VR 태블릿의 HUD 탭.
 //
 // 화면 구성
 //   원거리(카메라 중심 5000 m) 요소: 지평선 링(+ 나침반 눈금), 피치 래더(±90 도는 점), 보어사이트(기수 방향 +).
@@ -57,7 +59,7 @@ using SgModUi;
 
 public partial class FlightHud : MonoBehaviour
 {
-    public const string Version = "1.22";
+    public const string Version = "1.23";
 
     // ---------------- 설정값 (flighthud.cfg) ----------------
     class Settings
@@ -96,6 +98,8 @@ public partial class FlightHud : MonoBehaviour
         public float StallSpeed = 0f;         // m/s, 0 = off
         public bool WarnGround = true;
         public float GroundTime = 5f;         // s
+        public float HmdFov = 70f;            // VR 프로필만: 가상 화면 세로 시야 (도)
+        public float HmdDistance = 20f;       // VR 프로필만: HUD 평면까지 거리 (m)
     }
 
     class CommonSettings
@@ -107,12 +111,14 @@ public partial class FlightHud : MonoBehaviour
         public KeyCode KeyMenu = KeyCode.None;
         public KeyCode KeyButton = KeyCode.Insert;
         public KeyCode KeyHud = KeyCode.KeypadMultiply;
+        public bool ClassicText;              // true = 1.22 OnGUI 글자 (GUI.Label, 비교용)
     }
 
     CommonSettings common = new CommonSettings();
     Settings external = new Settings();
     Settings cockpit = new Settings { DrawBehind = false };
-    Settings cfg { get { return cockpitView ? cockpit : external; } }
+    Settings hmd = NewHmdSettings();
+    Settings cfg { get { return hmdView ? hmd : cockpitView ? cockpit : external; } }
 
     static FlightHud instance;
     static readonly CultureInfo IC = CultureInfo.InvariantCulture;
@@ -174,6 +180,10 @@ public partial class FlightHud : MonoBehaviour
         incomingMarkers = null;
         blocker.Destroy();
         GameKeyboard.Release();
+        ReleaseNavigation();
+        btn.DestroyVr();
+        win.DestroyVr();
+        hmdMesh.Clear();
     }
 
     void OnDestroy()
@@ -186,6 +196,10 @@ public partial class FlightHud : MonoBehaviour
         if (matDepth != null) Destroy(matDepth);
         DisposeWeatherResources();
         DisposeGlitchResources();
+        DisposeHmd();
+        ReleaseNavigation();
+        btn.DestroyVr();
+        win.DestroyVr();
         if (hudGui != null) Destroy(hudGui);
         instance = null;
     }
@@ -205,6 +219,7 @@ public partial class FlightHud : MonoBehaviour
         var shared = new CommonSettings();
         var outside = new Settings();
         var inside = new Settings { DrawBehind = false };
+        var head = NewHmdSettings();
         Settings section = null;
         bool hasSections = false, legacyCockpit = false;
         cfgVersion = "";
@@ -230,7 +245,8 @@ public partial class FlightHud : MonoBehaviour
                     {
                         hasSections = true;
                         section = line.Equals("[external]", StringComparison.OrdinalIgnoreCase) ? outside :
-                                  line.Equals("[cockpit]", StringComparison.OrdinalIgnoreCase) ? inside : null;
+                                  line.Equals("[cockpit]", StringComparison.OrdinalIgnoreCase) ? inside :
+                                  line.Equals("[hmd]", StringComparison.OrdinalIgnoreCase) ? head : null;
                         continue;
                     }
                     int eq = line.IndexOf('=');
@@ -240,7 +256,8 @@ public partial class FlightHud : MonoBehaviour
                     if (k == "fade") fadeSeen = true;
                     if (k == "fadeedges")
                     {
-                        if (section == inside) insideEdges = B(v);
+                        if (section == head) head.FadeEdges = B(v);
+                        else if (section == inside) insideEdges = B(v);
                         else if (section == outside || !hasSections) outsideEdges = B(v);
                         continue;
                     }
@@ -274,6 +291,7 @@ public partial class FlightHud : MonoBehaviour
         common = shared;
         external = outside;
         cockpit = inside;
+        hmd = head;
         nextUnitCheck = 0f;
         return true;
     }
@@ -290,6 +308,7 @@ public partial class FlightHud : MonoBehaviour
             case "key_menu": s.KeyMenu = Keys.Parse(v); break;
             case "key_button": s.KeyButton = Keys.Parse(v); break;
             case "key_hud": s.KeyHud = Keys.Parse(v); break;
+            case "classictext": s.ClassicText = B(v); break;
             case "togglekey": if (v.Length > 0) s.KeyHud = Keys.Parse(v); break;   // 1.3 이전 이름. 1.3 은 빈 값(= 없음)을 썼으므로 비어 있으면 새 기본값(숫자패드 *)을 쓴다
 
             case "buttonx": { float x = F(v); if (x >= 0f) s.ButtonPos = new Vector2(Mathf.Clamp01(x), Mathf.Max(0f, s.ButtonPos.y)); } break;   // 1.3 이전
@@ -352,6 +371,8 @@ public partial class FlightHud : MonoBehaviour
             case "stallspeed": s.StallSpeed = Mathf.Clamp(F(v), 0f, 120f); break;
             case "warnground": s.WarnGround = B(v); break;
             case "groundtime": s.GroundTime = Mathf.Clamp(F(v), 1f, 20f); break;
+            case "hmdfov": s.HmdFov = Mathf.Clamp(F(v), 40f, 100f); break;
+            case "hmddistance": s.HmdDistance = Mathf.Clamp(F(v), 2f, 60f); break;
 
         }
     }
@@ -372,8 +393,10 @@ public partial class FlightHud : MonoBehaviour
             Cfg.Line(sb, "key_button", Cfg.KeyName(s.KeyButton), "show/hide the on-screen button (the same key in all of these mods)");
             sb.AppendLine("# ---- FlightHUD ----");
             Cfg.Line(sb, "key_hud", Cfg.KeyName(s.KeyHud), "show/hide the HUD (KeypadMultiply = numpad *)");
+            Cfg.Line(sb, "classictext", Bs(s.ClassicText), "true = draw HUD text the 1.22 way (OnGUI labels), to compare with the 1.23 text renderer");
             WriteProfile(sb, "external", external);
             WriteProfile(sb, "cockpit", cockpit);
+            WriteProfile(sb, "hmd", hmd);
             File.WriteAllText(cfgPath, sb.ToString(), new UTF8Encoding(false));
             cfgVersion = Version;
             if (watcher != null) watcher.Mark();
@@ -384,7 +407,13 @@ public partial class FlightHud : MonoBehaviour
     static void WriteProfile(StringBuilder sb, string name, Settings s)
     {
         sb.AppendLine();
+        if (name == "hmd") sb.AppendLine("# VR headset (SimplePlanes VR or VR mode): the HUD is drawn in 3D in front of your head");
         sb.AppendLine("[" + name + "]");
+        if (name == "hmd")
+        {
+            sb.AppendLine("hmdfov = " + s.HmdFov.ToString(IC) + "   # vertical field of view of the HUD area, 40 to 100 degrees");
+            sb.AppendLine("hmddistance = " + s.HmdDistance.ToString(IC) + "   # distance of the HUD from your eyes, 2 to 60 m");
+        }
         sb.AppendLine("visible = " + Bs(s.Visible));
         sb.AppendLine("hideftlabels = " + Bs(s.HideFtLabels) + "   # hide dynamic player aircraft labels while this HUD is visible");
         sb.AppendLine("hidewithui = " + Bs(s.HideWithUi) + "   # hide in screenshot mode, while a game dialog is open, or while the game menu / settings panel is open");
@@ -734,7 +763,7 @@ public partial class FlightHud : MonoBehaviour
         ReadFlightData();
         FindCameras();
         // 메뉴 탭은 시점이 바뀔 때 그 시점의 탭으로 옮긴다. 그 사이에는 사용자가 고른 탭을 유지한다.
-        int view = cockpitView ? 1 : 0;
+        int view = hmdView ? 2 : cockpitView ? 1 : 0;
         if (view != tabView) { tabView = view; menuTab = view; }
         UpdateUnits();
         UpdateExternalGlitch();
@@ -879,12 +908,29 @@ public partial class FlightHud : MonoBehaviour
 
     void FindCameras()
     {
+        // VR: 게임 MainCamera 는 꺼진 평면 카메라다. XR 카메라를 쓰고 VR 프로필로 그린다 (FlightHudHmd.cs).
+        bool headset = GameUi.HmdActive;
+        if (headset != hmdView)
+        {
+            hmdView = headset;
+            nextUnitCheck = 0f;
+            hmdMesh.Clear();
+        }
         if (!haveData)
         {
             mainCam = null;
             planeCam = null;
             if (cockpitView) nextUnitCheck = 0f;
             cockpitView = false;
+            return;
+        }
+        if (hmdView)
+        {
+            if (!cockpitView) nextUnitCheck = 0f;
+            cockpitView = true;
+            Camera main = GameUi.ActiveMainCamera, near = GameUi.ActivePlaneCamera;
+            mainCam = main != null && main.isActiveAndEnabled ? main : null;
+            planeCam = near != null && near != mainCam && near.isActiveAndEnabled ? near : null;
             return;
         }
         bool cv;
@@ -934,8 +980,8 @@ public partial class FlightHud : MonoBehaviour
 
     // ---------------- 그리기 ----------------
 
-    struct Seg { public Vector2 A, B; public float W; public Color CA, CB; }
-    struct Lbl { public Vector2 P; public string S; public int Size; public TextAnchor Anchor; public Color C; public float MaxWidth; public bool Far; }
+    struct Seg { public Vector2 A, B; public float W, InvZA, InvZB; public Color CA, CB; }
+    struct Lbl { public Vector2 P; public string S; public int Size; public TextAnchor Anchor; public Color C; public float MaxWidth, InvZ; public bool Far; }
 
     readonly List<Seg> farSegs = new List<Seg>(2048);   // 원거리 요소 (기체 뒤 모드면 깊이 테스트)
     readonly List<Seg> topSegs = new List<Seg>(256);    // 항상 맨 앞 (FPM, 칼럼, 테이프)
@@ -949,7 +995,7 @@ public partial class FlightHud : MonoBehaviour
     bool fadeActive;
     Camera projCam;
     Vector3 camPos, camFwd;
-    int builtFrame = -1, farDrawnFrame = -1;
+    int builtFrame = -1, farDrawnFrame = -1, farLabelsDrawnFrame = -1;
     bool occludeLabels;
     float depthD, nearestAircraftDepth;
 
@@ -986,6 +1032,11 @@ public partial class FlightHud : MonoBehaviour
     void OnCamPreCull(Camera c)
     {
         if (c == mainCam || c == planeCam) labelMask?.Begin(c);
+        if (hmdView)
+        {
+            if (!worldOpen && c != null && c == HmdTargetCamera()) HmdFrame(c);
+            return;
+        }
         if (!worldOpen && c != null && c == mainCam && builtFrame != Time.frameCount) BuildFrame();
     }
 
@@ -994,7 +1045,9 @@ public partial class FlightHud : MonoBehaviour
     void OnCamPostRender(Camera c)
     {
         labelMask?.End(c);
-        if (worldOpen || builtFrame != Time.frameCount || farDrawnFrame == Time.frameCount || farSegs.Count == 0) return;
+        if (hmdView || worldOpen || builtFrame != Time.frameCount || farDrawnFrame == Time.frameCount) return;
+        bool farText = cfg.DrawBehind && !common.ClassicText && CountFarLabels() > 0;
+        if (farSegs.Count == 0 && !farText) return;
         Camera target = mainCam;
         if (PlaneCamUsable && (depthD < planeCam.farClipPlane ||
             (!cfg.DrawBehind && nearestAircraftDepth <= planeCam.farClipPlane)))
@@ -1003,12 +1056,14 @@ public partial class FlightHud : MonoBehaviour
         float d = Mathf.Clamp(depthD, c.nearClipPlane * 1.02f + 0.01f, c.farClipPlane * 0.98f);
         DrawCameraLines(c, farSegs, d, cfg.DrawBehind);
         farDrawnFrame = Time.frameCount;
+        // 원거리 글자는 원거리 선 바로 위, 같은 층(게임 UI 아래)에서 기체에 가린 부분만 빠진다.
+        if (farText) { DrawCameraLabels(c, d); farLabelsDrawnFrame = Time.frameCount; }
     }
 
     // FlightHudGui.OnGUI 에서 부른다 (GUI.depth 10, 메뉴보다 아래)
     internal void HudGUI()
     {
-        if (worldOpen) return;
+        if (worldOpen || hmdView) return;   // VR 은 HmdFrame 이 메시로 그린다
         if (InLevel() && mapVisible && MapButtonsActive()) MapInput();
         if (Event.current.type != EventType.Repaint) return;
         if (!InLevel()) return;
@@ -1017,7 +1072,7 @@ public partial class FlightHud : MonoBehaviour
         DrawStockMarkers();
         if (mapVisible) DrawMapBackground();
         DrawSegsPixel(topSegs);
-        FlushLabels();
+        DrawLabelsFlat();
     }
 
     void ClearFrame()
@@ -1041,10 +1096,21 @@ public partial class FlightHud : MonoBehaviour
 
     void BuildHud()
     {
-        projCam = mainCam;
-        W = Screen.width;
-        H = Screen.height;
-        S = Mathf.Max(0.5f, H / 1080f) * cfg.HudScale;
+        if (hmdView && hmdProj != null)
+        {
+            // VR: 머리 위치의 가상 화면 (FlightHudHmd.cs). 크기는 시야각 기준이라 시야를 바꿔도 글자 각크기는 같다.
+            projCam = hmdProj;
+            W = hmdProj.pixelWidth;
+            H = hmdProj.pixelHeight;
+            S = HmdScale(hmdProj.fieldOfView);
+        }
+        else
+        {
+            projCam = mainCam;
+            W = Screen.width;
+            H = Screen.height;
+            S = Mathf.Max(0.5f, H / 1080f) * cfg.HudScale;
+        }
         camPos = projCam.transform.position;
         camFwd = projCam.transform.forward;
 
@@ -1053,7 +1119,8 @@ public partial class FlightHud : MonoBehaviour
         float z = Vector3.Dot(center - camPos, camFwd);
         nearestAircraftDepth = z - acRadius;
         depthD = Mathf.Max(z + acRadius + 0.5f, 0.5f);
-        occludeLabels = cfg.DrawBehind && acRoot != null;
+        // 1.23 글자는 카메라 패스에서 깊이 검사로 가린다. 1.22 글자(classictext)만 광선 검사로 통째로 뺀다.
+        occludeLabels = cfg.DrawBehind && acRoot != null && common.ClassicText;
 
         // 중앙 페이드: 기체(조종석) 화면 위치 기준
         fadeActive = false;
@@ -1080,7 +1147,8 @@ public partial class FlightHud : MonoBehaviour
         if ((live & 16) != 0) BuildAltColumn(c);
         if ((live & 32) != 0) BuildHeadingTape(c);
         if (cfg.WeaponPanel || cfg.LockCircle) BuildWeapons(c);
-        ClipInstruments();
+        if (!hmdView) ClipInstruments();   // 게임 계기판(NGUI)은 VR 에 없다
+        else { panelRects.Clear(); ballRadius = panelTop = 0f; }
         ClipFixedReadouts();
         if (cfg.Minimap) BuildMap(c);
         if (cfg.Incoming) DrawIncoming();
@@ -1110,6 +1178,8 @@ public partial class FlightHud : MonoBehaviour
                 float a = (float)start / steps, b = (float)n / steps;
                 part.A = line.A + delta * a;
                 part.B = line.A + delta * b;
+                part.InvZA = Mathf.Lerp(line.InvZA, line.InvZB, a);
+                part.InvZB = Mathf.Lerp(line.InvZA, line.InvZB, b);
                 part.CA = Color.Lerp(line.CA, line.CB, a);
                 part.CB = Color.Lerp(line.CA, line.CB, b);
                 clipped.Add(part);
@@ -1250,26 +1320,36 @@ public partial class FlightHud : MonoBehaviour
     {
         if (list.Count == 0 || !EnsureMats()) return;
         vtxCam = null;
-        matTop.SetPass(0);
-        GL.PushMatrix();
-        GL.LoadPixelMatrix(0f, W, 0f, H);
+        PSetPass(matTop);
+        PPushPixel();
         EmitSegs(list);
-        GL.PopMatrix();
+        PPop();
     }
 
     void DrawCameraLines(Camera c, List<Seg> list, float d, bool behind)
     {
         if (list.Count == 0 || !EnsureMats()) return;
+        (behind ? matDepth : matTop).SetPass(0);
+        BeginCameraSpace(c, d);
+        try { EmitSegs(list); }
+        finally { EndCameraSpace(); }
+    }
+
+    // V() 가 화면 픽셀을 카메라 공간 깊이 d 의 월드 점으로 옮긴다 (선과 글자 공용).
+    void BeginCameraSpace(Camera c, float d)
+    {
         vtxCam = c;
         vtxP = c.projectionMatrix;
         vtxC2W = c.cameraToWorldMatrix;
         vtxRect = c.pixelRect;
         vtxD = d;
-        (behind ? matDepth : matTop).SetPass(0);
         GL.PushMatrix();
         GL.LoadProjectionMatrix(c.projectionMatrix);
         GL.modelview = c.worldToCameraMatrix;
-        EmitSegs(list);
+    }
+
+    void EndCameraSpace()
+    {
         GL.PopMatrix();
         vtxCam = null;
     }
@@ -1279,14 +1359,14 @@ public partial class FlightHud : MonoBehaviour
         // GL 정점 색은 선형 렌더 타깃에서 선형 값으로 해석된다. 설정 RGB는 화면 sRGB다.
         bool linear = vtxCam != null && QualitySettings.activeColorSpace == ColorSpace.Linear;
         Color linearHud = linear ? cfg.Color.linear : cfg.Color;
-        GL.Begin(GL.QUADS);
+        PBegin();
         if (cfg.Outline)
         {
             float o = Mathf.Max(1f, 1.2f * S);
             for (int i = 0; i < list.Count; i++)
             {
                 var s = list[i];
-                Quad(s.A, s.B, s.W + 2f * o, new Color(0f, 0f, 0f, s.CA.a * 0.55f), new Color(0f, 0f, 0f, s.CB.a * 0.55f));
+                Quad(s.A, s.B, s.W + 2f * o, new Color(0f, 0f, 0f, s.CA.a * 0.55f), new Color(0f, 0f, 0f, s.CB.a * 0.55f), s.InvZA, s.InvZB);
             }
         }
         bool glitchColor = linear && ExternalGlitchLevel > 0.01f;
@@ -1305,14 +1385,14 @@ public partial class FlightHud : MonoBehaviour
                 a.a = s.CA.a;
                 b.a = s.CB.a;
             }
-            Quad(s.A, s.B, s.W, a, b);
+            Quad(s.A, s.B, s.W, a, b, s.InvZA, s.InvZB);
         }
-        GL.End();
+        PEnd();
     }
 
     void V(float x, float y)
     {
-        if (vtxCam == null) { GL.Vertex3(x, y, 0f); return; }
+        if (vtxCam == null) { PVertex(x, y); return; }
         float nx = 2f * (x - vtxRect.x) / vtxRect.width - 1f;
         float ny = 2f * (y - vtxRect.y) / vtxRect.height - 1f;
         float cx = (nx + vtxP.m02) * vtxD / vtxP.m00;
@@ -1321,21 +1401,33 @@ public partial class FlightHud : MonoBehaviour
     }
 
     // 두께 있는 선 = 사각형. 이음매 틈이 없도록 양 끝을 두께의 절반만큼 늘린다.
-    void Quad(Vector2 a, Vector2 b, float w, Color ca, Color cb)
+    void Quad(Vector2 a, Vector2 b, float w, Color ca, Color cb, float invZA = 0f, float invZB = 0f)
     {
         Vector2 d = b - a;
         float len = d.magnitude;
         if (len < 0.001f) return;
         d /= len;
         float h = w * 0.5f;
-        Vector2 n = new Vector2(-d.y, d.x) * h;
+        // Reserve a narrow fringe for coverage in eye pixels. Only vector
+        // strokes use this UV range, never maps, glyphs or the fallback shader.
+        bool aa = hmdPaint && hmdMesh.Overlay != null;
+        float edge = aa ? h + 1.5f : h;
+        Vector2 n = new Vector2(-d.y, d.x) * edge;
         Vector2 a2 = a - d * h, b2 = b + d * h;
-        GL.Color(ca);
+        bool spatial = aa && invZA > 0f && invZB > 0f;
+        if (spatial) hmdMesh.SetRouteDepth(invZA);
+        PColor(ca);
+        if (aa) hmdMesh.SetUv(-64f - h, -edge);
         V(a2.x - n.x, a2.y - n.y);
+        if (aa) hmdMesh.SetUv(-64f - h, edge);
         V(a2.x + n.x, a2.y + n.y);
-        GL.Color(cb);
+        if (spatial) hmdMesh.SetRouteDepth(invZB);
+        PColor(cb);
         V(b2.x + n.x, b2.y + n.y);
+        if (aa) hmdMesh.SetUv(-64f - h, -edge);
         V(b2.x - n.x, b2.y - n.y);
+        if (spatial) hmdMesh.SetRouteDepth(0f);
+        if (aa) hmdMesh.SetUv(0f, 0f);
     }
 
     // 고정 폭 셀에서 긴 이름은 말줄임하고 숫자는 끝자리까지 보이도록 한다.
@@ -1506,10 +1598,10 @@ public partial class FlightHud : MonoBehaviour
     // ---- 보어사이트 / FPM ----
 
     // 3인칭: 방향 dir 이 찍힌 화면 점 p 에서 같은 피치로 이어지는 선의 화면 방향 (그 자리의 피치 래더·지평선과 평행).
-    // 1인칭은 화면 가로 그대로. 수직 방향이면 기수 방위를 쓴다.
+    // 1인칭은 화면 가로 그대로 (VR 은 머리가 기울어지므로 3인칭처럼 수평에 맞춘다). 수직 방향이면 기수 방위를 쓴다.
     Vector2 LevelRight(Vector3 dir, Vector2 p)
     {
-        if (cockpitView) return Vector2.right;
+        if (cockpitView && !hmdView) return Vector2.right;
         Vector3 tangent = Vector3.Cross(Vector3.up, dir);
         if (tangent.sqrMagnitude < 1e-6f) tangent = DirAE(heading + 90f, 0f);
         Vector2 tip;
@@ -1761,20 +1853,31 @@ public partial class FlightHud : MonoBehaviour
     {
         int phase = lightningFrame == Time.frameCount ? lightningPhase : 0;
         if (phase != 0) lightningDrawnFrame = Time.frameCount;
-        if (!pullUp && !stall && phase == 0) return;
+        bool fault = StrikeActive;
+        bool showPull = fault ? (faultMask & 1) != 0 : pullUp;
+        bool showStall = fault ? (faultMask & 2) != 0 : stall;
+        if (!showPull && !showStall && phase == 0) return;
         // Keep short weather warnings visible on the first frame.
         bool on = Mathf.Repeat(Time.realtimeSinceStartup, 0.5f) < 0.35f;
         float cx = W * 0.5f, y = H * cfg.TapeY + 80f * S;
         int big = Mathf.RoundToInt(30f * S);
-        if (pullUp)
+        if (fault)
         {
-            if (on) Label(G(cx, y), "PULL UP", big, TextAnchor.MiddleCenter, cfg.PullColor, false);
-            y += 40f * S;
+            DrawWarningFault(G(cx, y), big, showPull, showStall);
+            y += 70f * S; // Keep the lightning annunciator steady.
         }
-        if (stall)
+        else
         {
-            if (on) Label(G(cx, y), "STALL", big, TextAnchor.MiddleCenter, cfg.StallColor, false);
-            y += 40f * S;
+            if (showPull)
+            {
+                if (on) Label(G(cx, y), "PULL UP", big, TextAnchor.MiddleCenter, cfg.PullColor, false);
+                y += 40f * S;
+            }
+            if (showStall)
+            {
+                if (on) Label(G(cx, y), "STALL", big, TextAnchor.MiddleCenter, cfg.StallColor, false);
+                y += 40f * S;
+            }
         }
         if (phase != 0)
         {
@@ -1787,7 +1890,7 @@ public partial class FlightHud : MonoBehaviour
     // ---------------- HUD 버튼 + 메뉴 (RefModel 메뉴와 같은 형식) ----------------
 
     readonly ModWindow win = new ModWindow(0x464855, "Flight HUD " + Version);
-    readonly ScreenButton btn = new ScreenButton(1);   // 모드 버튼 줄 1번 칸 (0번은 ViewDistance)
+    readonly ScreenButton btn = new ScreenButton(1, "FlightHUD");   // 모드 버튼 줄 1번 칸 (0번은 ViewDistance)
     readonly NguiBlocker blocker = new NguiBlocker("FlightHud", 4);
     Rect menuOpenRect, buttonRect;
     float drawnScale = 1f;
@@ -1801,11 +1904,12 @@ public partial class FlightHud : MonoBehaviour
     static int colorTarget;   // 0 HUD, 1 PULL UP, 2 STALL
 
     // 메뉴 탭: 0 3인칭(external), 1 1인칭(cockpit). 현재 시점 탭에 "(now)" 를 붙인다.
+    // VR 헤드셋에서는 탭 없이 VR 프로필(2, hmd)만 고친다. 평면 시점 프로필은 VR 에서 쓰이지 않는다.
     int menuTab, tabView = -1;
     static readonly string[] TabNames = { "Third person", "First person" };
     static readonly string[] TabNamesExternal = { "Third person (now)", "First person" };
     static readonly string[] TabNamesCockpit = { "Third person", "First person (now)" };
-    Settings MenuProfile { get { return menuTab == 1 ? cockpit : external; } }
+    Settings MenuProfile { get { return menuTab == 2 ? hmd : menuTab == 1 ? cockpit : external; } }
 
     // GUILayout.Window 는 넘겨받은 높이보다 작아지지 않는다. 접는 구역이 바뀌면 다음 Layout 에서 높이를 비워 내용에 맞춘다.
     int menuFoldSig = -1;
@@ -1821,6 +1925,7 @@ public partial class FlightHud : MonoBehaviour
 
     void OnGUI()
     {
+        if (GameUi.HmdActive) { menuOpenRect = buttonRect = new Rect(); return; }   // VR: 메뉴는 태블릿 (LateUpdate), HUD 는 HmdFrame
         GUI.depth = -10;
         float s = UiScale;
         drawnScale = s;
@@ -1877,17 +1982,23 @@ public partial class FlightHud : MonoBehaviour
     void DrawMenuWindow(int id)
     {
         common.HudOn = Toggle(common.HudOn, "HUD on (" + Keys.Label(common.KeyHud) + ")");
-        int tab = menuTab;
-        if (Ui.Choice(null, ref tab, !haveData ? TabNames : cockpitView ? TabNamesCockpit : TabNamesExternal))
+        bool vr = Ui.VrMode;
+        if (vr) menuTab = 2;
+        else
         {
-            menuTab = tab;
-            GUI.FocusControl(null);
+            if (menuTab > 1) menuTab = cockpitView ? 1 : 0;
+            int tab = menuTab;
+            if (Ui.Choice(null, ref tab, !haveData ? TabNames : cockpitView ? TabNamesCockpit : TabNamesExternal))
+            {
+                menuTab = tab;
+                GUI.FocusControl(null);
+            }
         }
         var s = MenuProfile;
-        s.Visible = Toggle(s.Visible, menuTab == 1 ? "Show HUD in first-person view" : "Show HUD in third-person view");
+        s.Visible = Toggle(s.Visible, menuTab == 2 ? "Show HUD in the VR headset" : menuTab == 1 ? "Show HUD in first-person view" : "Show HUD in third-person view");
         s.HideFtLabels = Toggle(s.HideFtLabels, "Hide aircraft FT labels with HUD");
         s.HideWithUi = Toggle(s.HideWithUi, "Hide in screenshot mode / game menu");
-        s.DrawBehind = Toggle(s.DrawBehind, "Lines behind the aircraft (off = on top)");
+        if (!vr) s.DrawBehind = Toggle(s.DrawBehind, "Lines behind the aircraft (off = on top)");
         int units = s.Units;
         if (Ui.Choice("Units", ref units, new[] { "Game", "Metric", "Aviation" })) { s.Units = units; nextUnitCheck = 0f; MarkDirty(); }
         float mSpdF, mAltF, mVsF;
@@ -1895,7 +2006,18 @@ public partial class FlightHud : MonoBehaviour
         bool mVsWhole;
         UnitsFor(s.Units, out mSpdF, out mSpdU, out mAltF, out mAltU);
         VsUnits(mAltF, mAltU, out mVsF, out mVsU, out mVsWhole);
-        GUILayout.Label("  " + mSpdU + ", " + mAltU + ", " + mVsU);
+        if (!vr) Ui.Label("  " + mSpdU + ", " + mAltU + ", " + mVsU);
+        else if (s.Minimap)
+        {
+            // Keep map controls within reach without aiming at the distant HMD plane.
+            int range = RangeIndex(s.MapRange);
+            Ui.BeginRow();
+            if (Ui.FixedButton("Range -", 83f, false, range > 0)) { s.MapRange = MapRanges[range - 1]; MarkDirty(); }
+            Ui.Label(range == 0 ? "AUTO" : RangeNames[range] + " km", 54f);
+            if (Ui.FixedButton("Range +", 83f, false, range + 1 < MapRanges.Length)) { s.MapRange = MapRanges[range + 1]; MarkDirty(); }
+            if (Ui.Button(s.MapHeadingUp ? "Heading up" : "North up")) { s.MapHeadingUp = !s.MapHeadingUp; MarkDirty(); }
+            Ui.EndRow();
+        }
 
         // 창이 화면보다 길어지면 구역들만 스크롤한다 (위 고정 줄과 아래 버튼 줄은 그대로, Kit 1.5)
         win.BeginBody();
@@ -1942,8 +2064,8 @@ public partial class FlightHud : MonoBehaviour
             s.Fade = Toggle(s.Fade, "Fade lines around the aircraft");
             s.FadeRadius = MenuRange("Radius", s.FadeRadius, 0.05f, 0.45f, 0.01f, (s.FadeRadius * 100f).ToString("0", IC) + "%");
             s.FadeAlpha = MenuRange("Opacity", s.FadeAlpha, 0f, 1f, 0.05f, (s.FadeAlpha * 100f).ToString("0", IC) + "%");
-            s.AvoidGameUi = Toggle(s.AvoidGameUi, "Clip lines at navball and instruments");
-            s.FadeEdges = Toggle(s.FadeEdges, "Fade lines near screen edges");
+            if (!vr) s.AvoidGameUi = Toggle(s.AvoidGameUi, "Clip lines at navball and instruments");
+            s.FadeEdges = Toggle(s.FadeEdges, vr ? "Fade lines near the HUD edges" : "Fade lines near screen edges");
         }
 
         if (Ui.Fold(ref foldLayout, "Layout"))
@@ -1952,6 +2074,12 @@ public partial class FlightHud : MonoBehaviour
             s.ColSpread = MenuRange("Columns", s.ColSpread, 0.2f, 0.8f, 0.01f, s.ColSpread.ToString("0.00", IC));
             s.ColY = MenuRange("Col height", s.ColY, 0.2f, 0.75f, 0.01f, s.ColY.ToString("0.00", IC));
             s.TapeY = MenuRange("Tape height", s.TapeY, 0.03f, 0.3f, 0.005f, s.TapeY.ToString("0.000", IC));
+            if (menuTab == 2)
+            {
+                // VR: HUD 영역의 세로 시야와 초점 거리. 글자 각크기는 Size 로만 바뀐다.
+                s.HmdFov = MenuRange("HUD area", s.HmdFov, 40f, 100f, 1f, s.HmdFov.ToString("0", IC) + "°");
+                s.HmdDistance = MenuRange("Distance", s.HmdDistance, 2f, 60f, 1f, s.HmdDistance.ToString("0", IC) + " m");
+            }
         }
 
         if (Ui.Fold(ref foldColor, "Colors"))
@@ -1972,10 +2100,12 @@ public partial class FlightHud : MonoBehaviour
 
         if (Ui.Fold(ref foldAdvanced, "Advanced (all views)"))
         {
-            if (Ui.ScaleRow(ref common.UiScale)) MarkDirty();
-            common.ShowButton = Toggle(common.ShowButton, "Screen button (drag to move)");
-            if (GUILayout.Button("Reset button position")) { common.ButtonPos = new Vector2(-1f, -1f); win.Unplace(); MarkDirty(); }
-            GUILayout.Label("Keys: " + Keys.Label(common.KeyHud) + " HUD on/off, " + Keys.Label(common.KeyButton) + " hide/show mod buttons and menus"
+            if (!vr && Ui.ScaleRow(ref common.UiScale)) MarkDirty();
+            common.ShowButton = Toggle(common.ShowButton, vr ? "Show HUD in the tablet mod list" : "Screen button (drag to move)");
+            if (!vr && Ui.Button("Reset button position")) { common.ButtonPos = new Vector2(-1f, -1f); win.Unplace(); MarkDirty(); }
+            if (vr && Ui.Button("Dump VR info")) DumpHmdInfo();
+            if (!vr) common.ClassicText = Toggle(common.ClassicText, "Classic text (1.22 OnGUI, to compare)");
+            Ui.Label("Keys: " + Keys.Label(common.KeyHud) + " HUD on/off, " + Keys.Label(common.KeyButton) + " hide/show mod buttons and menus"
                 + (common.KeyMenu != KeyCode.None ? ", " + Keys.Label(common.KeyMenu) + " menu" : ""));
         }
 
@@ -1986,7 +2116,8 @@ public partial class FlightHud : MonoBehaviour
             case Ui.FooterDefaults:
             {
                 // 편집 중인 탭의 프로필만 되돌린다. 화면 버튼·단축키·UI 크기는 그대로 둔다
-                if (menuTab == 1) cockpit = new Settings { DrawBehind = false };
+                if (menuTab == 2) hmd = NewHmdSettings();
+                else if (menuTab == 1) cockpit = new Settings { DrawBehind = false };
                 else external = new Settings();
                 nextUnitCheck = 0f;
                 MarkDirty();
@@ -2021,7 +2152,7 @@ public partial class FlightHud : MonoBehaviour
         int t = colorTarget;
         if (Ui.Choice("Edit", ref t, targets)) { colorTarget = t; GUI.FocusControl(null); }
         Color c = GetTargetColor(s);
-        if (Ui.ColorEditor((menuTab == 1 ? "cockpit" : "external") + colorTarget, ref c, Swatches, 0.2f, Show)) SetTargetColor(s, c);
+        if (Ui.ColorEditor((menuTab == 2 ? "hmd" : menuTab == 1 ? "cockpit" : "external") + colorTarget, ref c, Swatches, 0.2f, Show)) SetTargetColor(s, c);
         s.Outline = Toggle(s.Outline, "Dark outline");
     }
 
@@ -2046,6 +2177,22 @@ public partial class FlightHud : MonoBehaviour
             labelMask.Prepare(ReferenceEquals(ac, current) ? ac as Component : null, cockpitT, int.MaxValue, 0);
         }
         else labelMask?.Reset();
+        if (GameUi.HmdActive)
+        {
+            // The tablet edits the same route without opening the desktop IMGUI planner.
+            blocker.HideAll();
+            if (worldOpen) ClosePlanner();
+            bool showUi = !GameUi.HideModUi;
+            float s = UiScale;
+            if (btn.SyncVr(showUi && common.ShowButton, "HUD", common.HudOn, win.Open, s) == ScreenButton.Clicked) ToggleMenu();
+            SyncNavigation(showUi && (common.ShowButton || win.Open));
+            win.SyncVr(DrawMenuWindow, showUi, s, btn.Slot);
+            toast.SyncVr();
+            return;
+        }
+        ReleaseNavigation();
+        btn.DestroyVr();
+        win.DestroyVr();
         blocker.Set(0, menuOpenRect.width > 0f, menuOpenRect, drawnScale);
         blocker.Set(1, buttonRect.width > 0f, buttonRect, drawnScale);
         blocker.Set(2, mapVisible && MapButtonsActive(), RangeBar(), 1f);

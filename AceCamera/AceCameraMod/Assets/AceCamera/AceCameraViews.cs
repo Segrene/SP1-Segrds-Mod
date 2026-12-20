@@ -183,32 +183,46 @@ public partial class AceCamera
 
     void DrawViewSettings()
     {
-        if (!Ui.Fold(ref foldViews, "View cycle & first person")) return;
+        if (!Ui.Fold(ref foldViews, Ui.VrMode ? "Flat view settings" : "View cycle & first person")) return;
+        if (Ui.VrMode) Ui.Label("These settings apply outside VR. The headset controls your view in VR.");
         common.StartInAce = MenuToggle(common.StartInAce, "Start flights in Ace Camera");
         common.CockpitMotion = MenuToggle(common.CockpitMotion, "Ace first person on cockpit");
         common.HeadMotion = MenuRange("Head motion", common.HeadMotion, 0f, 2f, 0.05f,
             (common.HeadMotion * 100f).ToString("0", IC) + "%");
         common.HeadFov = MenuRange("Speed FOV", common.HeadFov, 0f, 12f, 0.5f, "+" + common.HeadFov.ToString("0.0", IC) + " deg");
-        if (views.Count == 0) { GUILayout.Label("Camera list available in flight"); return; }
-        GUILayout.Label("Skip affects manual next / previous only.");
+        if (views.Count == 0) { Ui.Label("Camera list available in flight"); return; }
+        Ui.Label("Skip affects manual next / previous only.");
+        bool vr = Ui.VrMode;
         bool scroll = views.Count > 6;
-        if (scroll) cameraScroll = GUILayout.BeginScrollView(cameraScroll, false, false, GUILayout.Height(155f));
+        if (scroll)
+        {
+            if (vr) Ui.BeginScroll(ref cameraScroll, 220f);
+            else cameraScroll = GUILayout.BeginScrollView(cameraScroll, false, false, GUILayout.Height(155f));
+        }
         foreach (var v in views)
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(v.Title, GUILayout.ExpandWidth(true));
+            Ui.BeginRow();
+            if (vr) Ui.Label(v.Title);
+            else GUILayout.Label(v.Title, GUILayout.ExpandWidth(true));
             ViewToggle(v.Key, "Skip", common.SkipViews);
             if (v.Custom && !v.Cockpit) ViewToggle(v.Key, "Ace FP", common.HeadViews);
-            else GUILayout.Label(v.Cockpit ? "Cockpit" : "", GUILayout.Width(76f));
-            GUILayout.EndHorizontal();
+            else Ui.Label(v.Cockpit ? "Cockpit" : "", 76f);
+            Ui.EndRow();
         }
-        if (scroll) GUILayout.EndScrollView();
+        if (scroll)
+        {
+            if (vr) Ui.EndScroll();
+            else GUILayout.EndScrollView();
+        }
     }
 
     void ViewToggle(string key, string label, HashSet<string> set)
     {
         bool before = set.Contains(key);
-        if (GUILayout.Toggle(before, label, GUILayout.Width(76f)) == before) return;
+        bool after = Ui.VrMode
+            ? before != Ui.FixedButton((before ? "■ " : "□ ") + label, 76f, before)
+            : GUILayout.Toggle(before, label, GUILayout.Width(76f));
+        if (after == before) return;
         if (before) set.Remove(key); else set.Add(key);
         MarkDirty();
     }

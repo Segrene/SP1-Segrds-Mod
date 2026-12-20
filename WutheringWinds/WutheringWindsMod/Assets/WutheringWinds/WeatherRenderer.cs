@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.XR;
 
 public sealed class WeatherRenderer : IDisposable
 {
@@ -10,10 +11,16 @@ public sealed class WeatherRenderer : IDisposable
     const CameraEvent GlassEvent = CameraEvent.BeforeImageEffects;
     static readonly int VolumeRT = Shader.PropertyToID("_WWCloudBuffer");
     static readonly int SceneRT = Shader.PropertyToID("_WWScene");
+    static readonly int PropEyeRayX = Shader.PropertyToID("_EyeRayX");
+    static readonly int PropEyeRayY = Shader.PropertyToID("_EyeRayY");
+    static readonly int PropEyeRayZ = Shader.PropertyToID("_EyeRayZ");
+    static readonly int PropEyePosOffset = Shader.PropertyToID("_EyePosOffset");
+    static readonly int PropCloudTexelSize = Shader.PropertyToID("_WWCloudTexelSize");
     readonly Vector4[] centres = new Vector4[StormCellField.MaxCells], shapes = new Vector4[StormCellField.MaxCells];
     readonly Vector4[] flashes = new Vector4[StormCellField.MaxCells];
+    readonly Vector4[] eyeRayX = new Vector4[2], eyeRayY = new Vector4[2], eyeRayZ = new Vector4[2], eyePosOffset = new Vector4[2];
     readonly float[] distances = new float[StormCellField.MaxCells];
-    readonly Plane[] planes = new Plane[6];
+    readonly Plane[] planes = new Plane[6], planesRight = new Plane[6];
     Vector3 syncedPosition, syncedOrigin;
     Quaternion syncedRotation;
     WutheringWindsConfig syncedConfig;
@@ -25,11 +32,13 @@ public sealed class WeatherRenderer : IDisposable
     Camera camera;
     CommandBuffer volume, glass;
     int width, height, quality;
+    bool stereo;
     bool addedDepth;
     bool failed;
 
     public bool CloudsActive { get { return volume != null; } }
     public bool GlassActive { get { return glass != null; } }
+    public bool StereoActive { get { return volume != null && stereo; } }
     public bool Supported { get { return material != null && !failed; } }
 
     public void Initialize(Material source)
@@ -85,15 +94,43 @@ public sealed class WeatherRenderer : IDisposable
     {
         addedDepth = (camera.depthTextureMode & DepthTextureMode.Depth) == 0;
         camera.depthTextureMode |= DepthTextureMode.Depth;
-        volume = new CommandBuffer { name = "WW / Cloud volume" };
-        float scale = Mathf.Min(quality == 2 ? 0.75f : 0.5f,
-            (quality == 2 ? 1280f : 896f) / Mathf.Max(width, height));
-        volume.GetTemporaryRT(VolumeRT, Mathf.Max(1, Mathf.RoundToInt(width * scale)),
-            Mathf.Max(1, Mathf.RoundToInt(height * scale)), 0, FilterMode.Bilinear,
-            RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-        volume.Blit(Texture2D.blackTexture, VolumeRT, material, 0);
-        volume.Blit(VolumeRT, BuiltinRenderTextureType.CameraTarget, material, 1);
-        volume.ReleaseTemporaryRT(VolumeRT);
+        volume = new CommandBuffer { name = stereo ? "WW / Cloud volume (SPI)" : "WW / Cloud volume" };
+        if (stereo)
+        {
+            float scale = Mathf.Min(quality == 2 ? 0.45f : 0.35f,
+                (quality == 2 ? 640f : 512f) / Mathf.Max(1, Mathf.Max(width, height)));
+            int rtW = Mathf.Max(1, Mathf.RoundToInt(width * scale));
+            int rtH = Mathf.Max(1, Mathf.RoundToInt(height * scale));
+            var desc = new RenderTextureDescriptor(rtW, rtH, RenderTextureFormat.ARGB32, 0)
+            {
+                dimension = TextureDimension.Tex2DArray,
+                volumeDepth = 2,
+                sRGB = false,
+                msaaSamples = 1,
+                useMipMap = false,
+                autoGenerateMips = false,
+                vrUsage = VRTextureUsage.None
+            };
+            material.SetVector(PropCloudTexelSize, new Vector4(1f / rtW, 1f / rtH, rtW, rtH));
+            volume.GetTemporaryRT(VolumeRT, desc, FilterMode.Bilinear);
+            volume.SetRenderTarget(VolumeRT, 0, CubemapFace.Unknown, -1);
+            volume.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3, 2);
+            volume.SetGlobalTexture(VolumeRT, new RenderTargetIdentifier(VolumeRT));
+            volume.SetRenderTarget(BuiltinRenderTextureType.CameraTarget, 0, CubemapFace.Unknown, -1);
+            volume.DrawProcedural(Matrix4x4.identity, material, 1, MeshTopology.Triangles, 3, 2);
+            volume.ReleaseTemporaryRT(VolumeRT);
+        }
+        else
+        {
+            float scale = Mathf.Min(quality == 2 ? 0.75f : 0.5f,
+                (quality == 2 ? 1280f : 896f) / Mathf.Max(width, height));
+            volume.GetTemporaryRT(VolumeRT, Mathf.Max(1, Mathf.RoundToInt(width * scale)),
+                Mathf.Max(1, Mathf.RoundToInt(height * scale)), 0, FilterMode.Bilinear,
+                RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            volume.Blit(Texture2D.blackTexture, VolumeRT, material, 0);
+            volume.Blit(VolumeRT, BuiltinRenderTextureType.CameraTarget, material, 1);
+            volume.ReleaseTemporaryRT(VolumeRT);
+        }
         camera.AddCommandBuffer(CloudsEvent, volume);
     }
 
@@ -109,15 +146,69 @@ public sealed class WeatherRenderer : IDisposable
         camera.AddCommandBuffer(GlassEvent, glass);
     }
 
+    // Computes exact world-space frustum ray basis vectors & IPD eye offset from an asymmetric stereo projection/view pair.
+    // For any NDC xy in [-1, 1], rawDir = rayZ + xy.x * rayX + xy.y * rayY has eye-space depth exactly 1.0,
+    // so ray distance = LinearEyeDepth * length(rawDir) holds exactly even for off-axis OpenXR frustums.
+    public static bool ComputeEyeBasis(
+        Matrix4x4 proj, Matrix4x4 view, Vector3 camPos,
+        out Vector3 rayX, out Vector3 rayY, out Vector3 rayZ, out Vector3 eyeOffset)
+    {
+        if (Mathf.Abs(proj.m00) < 1e-5f || Mathf.Abs(proj.m11) < 1e-5f)
+        {
+            rayX = Vector3.right;
+            rayY = Vector3.up;
+            rayZ = Vector3.forward;
+            eyeOffset = Vector3.zero;
+            return false;
+        }
+        Matrix4x4 invView = view.inverse;
+        Vector3 right = invView.MultiplyVector(Vector3.right);
+        Vector3 up = invView.MultiplyVector(Vector3.up);
+        Vector3 fwd = invView.MultiplyVector(new Vector3(0f, 0f, -1f));
+        Vector3 eyeWorldPos = invView.MultiplyPoint(Vector3.zero);
+        float invP00 = 1f / proj.m00;
+        float invP11 = 1f / proj.m11;
+        rayX = right * invP00;
+        rayY = up * invP11;
+        rayZ = fwd + right * (proj.m02 * invP00) + up * (proj.m12 * invP11);
+        eyeOffset = eyeWorldPos - camPos;
+        return true;
+    }
+
     // Called after any camera shake and after AceCamera has solved the chase pose.
     public void SetView(Camera cam)
     {
         if (volume == null || cam != camera) return;
         Transform t = camera.transform;
         float slope = Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
-        material.SetVector("_RayX", t.right * (slope * camera.aspect));
-        material.SetVector("_RayY", t.up * slope);
-        material.SetVector("_RayZ", t.forward);
+        Vector3 monoX = t.right * (slope * camera.aspect);
+        Vector3 monoY = t.up * slope;
+        Vector3 monoZ = t.forward;
+        if (stereo)
+        {
+            Vector3 lx, ly, lz, lo, rx, ry, rz, ro;
+            if (!ComputeEyeBasis(camera.GetStereoProjectionMatrix(Camera.StereoscopicEye.Left),
+                    camera.GetStereoViewMatrix(Camera.StereoscopicEye.Left), t.position, out lx, out ly, out lz, out lo))
+            {
+                lx = monoX; ly = monoY; lz = monoZ; lo = Vector3.zero;
+            }
+            if (!ComputeEyeBasis(camera.GetStereoProjectionMatrix(Camera.StereoscopicEye.Right),
+                    camera.GetStereoViewMatrix(Camera.StereoscopicEye.Right), t.position, out rx, out ry, out rz, out ro))
+            {
+                rx = monoX; ry = monoY; rz = monoZ; ro = Vector3.zero;
+            }
+            eyeRayX[0] = lx; eyeRayX[1] = rx;
+            eyeRayY[0] = ly; eyeRayY[1] = ry;
+            eyeRayZ[0] = lz; eyeRayZ[1] = rz;
+            eyePosOffset[0] = lo; eyePosOffset[1] = ro;
+            material.SetVectorArray(PropEyeRayX, eyeRayX);
+            material.SetVectorArray(PropEyeRayY, eyeRayY);
+            material.SetVectorArray(PropEyeRayZ, eyeRayZ);
+            material.SetVectorArray(PropEyePosOffset, eyePosOffset);
+        }
+        material.SetVector("_RayX", monoX);
+        material.SetVector("_RayY", monoY);
+        material.SetVector("_RayZ", monoZ);
         material.SetFloat("_Far", Mathf.Min(160000f, camera.farClipPlane));
         if (syncedField != null && (t.position != syncedPosition || t.rotation != syncedRotation))
         {
@@ -130,20 +221,32 @@ public sealed class WeatherRenderer : IDisposable
     public void Sync(Camera cam, WutheringWindsConfig cfg, StormCellField field, Vector3 origin, Light sun,
         float flash, bool cockpit, float rain, Vector3 airVelocity, float dt, float darkness = 0f)
     {
-        if (!Supported || cam == null || !cfg.Enabled || cam.orthographic || cam.stereoEnabled)
+        if (!Supported || cam == null || !cfg.Enabled || cam.orthographic)
         {
             Detach();
             return;
         }
+        bool wantStereo = false;
+        if (cam.stereoEnabled)
+        {
+            if (!SystemInfo.supports2DArrayTextures || XRSettings.stereoRenderingMode != XRSettings.StereoRenderingMode.SinglePassInstanced)
+            {
+                // Multi-Pass / SinglePass double-wide / unsupported Tex2DArray falls back cleanly to classic 3D clouds.
+                Detach();
+                return;
+            }
+            wantStereo = true;
+        }
         try
         {
-            if (cam != camera || width != cam.pixelWidth || height != cam.pixelHeight || quality != cfg.CloudQuality)
+            if (cam != camera || width != cam.pixelWidth || height != cam.pixelHeight || quality != cfg.CloudQuality || stereo != wantStereo)
             {
                 Detach();
                 camera = cam;
                 width = cam.pixelWidth;
                 height = cam.pixelHeight;
                 quality = cfg.CloudQuality;
+                stereo = wantStereo;
             }
             bool deck = cfg.CloudDeckEnabled && cfg.CloudDeckDensity > 0.5f;
             if (quality > 0 && (cfg.SeaFog > 0f || deck || (cfg.Clouds3DEnabled && field.Cells.Length > 0)))
@@ -159,7 +262,8 @@ public sealed class WeatherRenderer : IDisposable
             }
             else RemoveClouds();
 
-            if (cockpit && cfg.RainEnabled && cfg.CanopyRain && cfg.RefractDrops && rain > 0.008f)
+            // Disable screen-space canopy droplet refraction in stereo VR (avoids eye-glued double vision; 3D rain streaks remain active).
+            if (!stereo && cockpit && cfg.RainEnabled && cfg.CanopyRain && cfg.RefractDrops && rain > 0.008f)
             {
                 Transform t = camera.transform;
                 drops.Step(dt, rain, camera.aspect, t.InverseTransformDirection(airVelocity),
@@ -190,13 +294,30 @@ public sealed class WeatherRenderer : IDisposable
         int count = 0;
         if (cfg.Clouds3DEnabled)
         {
-            GeometryUtility.CalculateFrustumPlanes(camera, planes);
+            bool dualPlanes = false;
+            if (stereo)
+            {
+                Matrix4x4 vpL = camera.GetStereoProjectionMatrix(Camera.StereoscopicEye.Left) * camera.GetStereoViewMatrix(Camera.StereoscopicEye.Left);
+                Matrix4x4 vpR = camera.GetStereoProjectionMatrix(Camera.StereoscopicEye.Right) * camera.GetStereoViewMatrix(Camera.StereoscopicEye.Right);
+                if (Mathf.Abs(vpL.m32) > 1e-5f && Mathf.Abs(vpR.m32) > 1e-5f)
+                {
+                    GeometryUtility.CalculateFrustumPlanes(vpL, planes);
+                    GeometryUtility.CalculateFrustumPlanes(vpR, planesRight);
+                    dualPlanes = true;
+                }
+            }
+            if (!dualPlanes) GeometryUtility.CalculateFrustumPlanes(camera, planes);
             foreach (var c in field.Cells)
             {
                 Vector3 offset = c.AbsCenter - eye;
                 // The GPU ray test extends the ellipsoid by sqrt(1.33).
                 Vector3 size = new Vector3(2f * c.Radius, c.TopAlt - c.BaseAlt, 2f * c.Radius);
-                if (!GeometryUtility.TestPlanesAABB(planes, new Bounds(syncedPosition + offset, size * 1.16f))) continue;
+                var bounds = new Bounds(syncedPosition + offset, size * 1.16f);
+                if (dualPlanes)
+                {
+                    if (!GeometryUtility.TestPlanesAABB(planes, bounds) && !GeometryUtility.TestPlanesAABB(planesRight, bounds)) continue;
+                }
+                else if (!GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
                 float distance = offset.magnitude;
                 float fade = field.Visibility(c);
                 if (fade <= 0.001f) continue;
@@ -217,7 +338,7 @@ public sealed class WeatherRenderer : IDisposable
             }
         }
         material.SetInt("_Count", count);
-        material.SetInt("_Steps", quality == 2 ? 52 : 32);
+        material.SetInt("_Steps", stereo ? (quality == 2 ? 36 : 24) : (quality == 2 ? 52 : 32));
         material.SetVectorArray("_Cells", centres);
         material.SetVectorArray("_Shape", shapes);
         material.SetVectorArray("_Flashes", flashes);

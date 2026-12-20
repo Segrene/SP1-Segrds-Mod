@@ -13,7 +13,8 @@
 //     CameraScript, TargetBoxScript, TOD_Camera, FlightHUD, MainCamera, and CameraPlane stay 100% locked in sync.
 //
 // UI / cfg:
-//   Shared ModUi.cs (Kit 1.6, internal SgModUi). Screen button on left bar slot 6 (drag to move, Insert hides all).
+//   Shared ModUi.cs (Kit 1.10, internal SgModUi). Screen button on left bar slot 6 (drag to move, Insert hides all).
+//   VR headset (1.6): the menu is the "ACE" tab of the shared VR mod tablet instead of the screen button and window.
 //   Settings: %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\AceCamera\acecamera.cfg (live reload within 1 s).
 //   All UI text, cfg comments, and logs are English only. C# 7.3 / Unity 2022.3.9f1.
 using System;
@@ -35,7 +36,7 @@ using SgModUi;
 [DefaultExecutionOrder(500)]
 public partial class AceCamera : MonoBehaviour
 {
-    public const string Version = "1.5";
+    public const string Version = "1.6";
     public const string ViewModeName = "Ace Camera";
     const int TerrainLayerMask = 1048576; // 1 << 20 (same as InteractiveCameraController.ForceCameraAboveTerrain)
     const BindingFlags AnyInst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -116,7 +117,7 @@ public partial class AceCamera : MonoBehaviour
 
     // ---------------- UI (SgModUi Kit 1.6) ----------------
     readonly ModWindow win = new ModWindow(0x4143414D, "AceCamera " + Version) { Width = 360f };
-    readonly ScreenButton btn = new ScreenButton(6);            // Slot 6 on the shared left mod bar
+    readonly ScreenButton btn = new ScreenButton(6, "AceCamera");            // 0 VD, 1 HUD, 6 AceCamera
     readonly Toast toast = new Toast("AceCamera", 6);
     readonly NguiBlocker blocker = new NguiBlocker("AceCamera", 2);
     Rect menuOpenRect, buttonRect;
@@ -224,6 +225,8 @@ public partial class AceCamera : MonoBehaviour
         ReleaseViewHooks();
         RestoreGameTargetInputs();
         UnsubscribeEvents();
+        btn.DestroyVr();
+        win.DestroyVr();
         GameKeyboard.Release();
     }
 
@@ -243,6 +246,8 @@ public partial class AceCamera : MonoBehaviour
         UnsubscribeEvents();
         if (saveAt >= 0f) { saveAt = -1f; SaveConfig(); }
         blocker.Destroy();
+        btn.DestroyVr();
+        win.DestroyVr();
         GameKeyboard.Release();
         instance = null;
     }
@@ -735,7 +740,7 @@ public partial class AceCamera : MonoBehaviour
             pCtrlIsActive.SetValue(aceController, common.Enabled, null);
             if (!common.Enabled && Alive(hookedCamMgr) && IsAceCameraSelected(hookedCamMgr))
             {
-                if (mCamMgrSetFov != null) mCamMgrSetFov.Invoke(hookedCamMgr, new object[] { GetGameBaseFov() });
+                if (!IsXrActive(hookedCamMgr) && mCamMgrSetFov != null) mCamMgrSetFov.Invoke(hookedCamMgr, new object[] { GetGameBaseFov() });
                 if (mCamMgrSwitchToViewMode != null)
                     mCamMgrSwitchToViewMode.Invoke(hookedCamMgr, new object[] { "Chase View", true, false });
                 wasAceSelected = false;
@@ -824,6 +829,21 @@ public partial class AceCamera : MonoBehaviour
     void LateUpdate()
     {
         ApplyHead();
+        if (GameUi.HmdActive)
+        {
+            // VR (Kit 1.8): the ACE tab of the shared VR tablet instead of the screen button and window
+            blocker.HideAll();
+            bool showUi = !GameUi.HideModUi;
+            float s = UiScale;
+            if (btn.SyncVr(showUi && ActiveProfile.ShowButton, "ACE", common.Enabled, win.Open, s) == ScreenButton.Clicked) ToggleMenu();
+            bool wasOpen = win.Open;
+            win.SyncVr(DrawMenuWindow, showUi, s, btn.Slot);
+            if (wasOpen && !win.Open) MenuClosed();
+            toast.SyncVr();
+            return;
+        }
+        btn.DestroyVr();
+        win.DestroyVr();
         blocker.Set(0, menuOpenRect.width > 0f, menuOpenRect, drawnScale);
         blocker.Set(1, buttonRect.width > 0f, buttonRect, drawnScale);
     }
@@ -1208,7 +1228,8 @@ public partial class AceCamera : MonoBehaviour
             Vector3 finalPos = output.CameraPosition;
             Quaternion finalRot = output.CameraRotation;
             ApplyTerrainAndSeaClearance(craftPos, output.LookAtReference, ref finalPos, ref finalRot);
-            if (!paused)
+            bool xr = IsXrActive(hookedCamMgr) || GameUi.HmdActive;
+            if (!paused && !xr)
                 finalRot = AceCameraSolver.ApplyExternalMotion(finalRot, ReadWeatherMotion(finalRot),
                     output.PadlockBlend, userLooking, ActiveProfile.LevelHorizon);
             if (ActiveProfile.LevelHorizon)
@@ -1222,14 +1243,15 @@ public partial class AceCamera : MonoBehaviour
             float dist = Mathf.Max(output.CameraDistance, 1.5f);
             Vector3 finalUp = finalRot * Vector3.up;
 
-            // Configure chase-camera state and dummyAnchor so the game's follow-smoothing pass
-            // evaluates directly to finalPos and finalRot with zero user delta:
-            //   _deltaRotation == (0,0)  => desiredRot == dummyAnchor.rotation == finalRot
-            //   SharedCameraRotation == finalRot => Slerp(finalRot, finalRot, blend) == finalRot
+            // Configure ChaseCameraController state + dummyAnchor so lines 64-85 of ChaseCameraController.Update()
+            // evaluate identically to CameraTransform.position = finalPos and CameraTransform.rotation = finalRot:
+            //   _deltaRotation == (0,0)  => b = dummyAnchor.rotation == finalRot
+            //   SharedCameraRotation == finalRot => Slerp(finalRot, finalRot, 3*dt) == finalRot
             //   SharedCameraDistance == dist
             //   dummyAnchor.position = finalPos + finalRot*forward*dist - panOffset
-            //     => camera position == finalPos
-            //   _cameraUp == finalUp, dummyAnchor.up == finalUp => Lerp(finalUp, finalUp, blend) == finalUp
+            //     => position = finalPos + finalRot*forward*dist
+            //     => CameraTransform.position = position - finalRot*forward*dist == finalPos
+            //   _cameraUp == finalUp, dummyAnchor.up == finalUp => Lerp(finalUp, finalUp, 3*dt) == finalUp
             //   CameraTransform.LookAt(position, finalUp) == finalRot
             if (pCamMgrSharedDist != null) pCamMgrSharedDist.SetValue(hookedCamMgr, dist, null);
             if (pCamMgrSharedRot != null) pCamMgrSharedRot.SetValue(hookedCamMgr, finalRot, null);
@@ -1239,7 +1261,8 @@ public partial class AceCamera : MonoBehaviour
             dummyAnchor.rotation = finalRot;
 
             // Apply dynamic FOV synchronously to both MainCamera and CameraPlane
-            if (mCamMgrSetFov != null && (lastAppliedFov < 0f || Mathf.Abs(output.FieldOfView - lastAppliedFov) > 0.01f))
+            if (xr) lastAppliedFov = -1f;
+            else if (mCamMgrSetFov != null && (lastAppliedFov < 0f || Mathf.Abs(output.FieldOfView - lastAppliedFov) > 0.01f))
             {
                 mCamMgrSetFov.Invoke(hookedCamMgr, new object[] { output.FieldOfView });
                 lastAppliedFov = output.FieldOfView;
@@ -1376,6 +1399,7 @@ public partial class AceCamera : MonoBehaviour
         drawnScale = s;
         menuOpenRect = buttonRect = new Rect();
         if (GameUi.HideModUi) return;
+        if (GameUi.HmdActive) return;   // VR: the menu is on the tablet (LateUpdate)
 
         Matrix4x4 oldMatrix = Ui.PushScale(s);
         float w = Screen.width / s, h = Screen.height / s;
@@ -1429,10 +1453,11 @@ public partial class AceCamera : MonoBehaviour
 
     void DrawMenuWindow(int id)
     {
-        EnsureDropdownStyles();
+        bool vr = Ui.VrMode;   // VR tablet: drawn outside OnGUI (no Event.current, GUI.skin or GUI.FocusControl)
+        if (!vr) EnsureDropdownStyles();
         EnsureProfilesNonEmpty();
 
-        if (Event.current.type == EventType.Layout)
+        if (vr || Event.current.type == EventType.Layout)
         {
             layoutDropdownOpen = profileDropdownOpen;
             layoutRenaming = renamingProfile;
@@ -1444,7 +1469,28 @@ public partial class AceCamera : MonoBehaviour
         common.Enabled = MenuToggle(common.Enabled, "Ace Camera view mode enabled");
         if (common.Enabled != prevEnabled) SyncControllerEnabledState();
 
-        // Profile dropdown + Add (+), Rename (Ren), Remove (-)
+        if (vr) DrawVrProfileBar();
+        else DrawProfileBar();
+
+        // Sections scroll when the window would be taller than the screen; the footer stays visible.
+        win.BeginBody();
+
+        DrawViewSettings();
+
+        // One-click preset loader into current profile (keeps profile name)
+        Ui.BeginRow();
+        Ui.Label("Preset", Ui.ChoiceLabelWidth);
+        if (Ui.Button("Rigid")) ApplyPresetToActiveSlot(AceCameraPreset.Rigid);
+        if (Ui.Button("Dynamic")) ApplyPresetToActiveSlot(AceCameraPreset.Dynamic);
+        if (Ui.Button("Velocity")) ApplyPresetToActiveSlot(AceCameraPreset.Velocity);
+        Ui.EndRow();
+
+        DrawProfileSections(vr);
+    }
+
+    // Flat screen: profile dropdown + Add (+), Rename (Ren), Remove (-), the inline bars and the quick switch.
+    void DrawProfileBar()
+    {
         AceCameraProfile headerProfile = ActiveProfile;
         GUILayout.BeginHorizontal();
         GUILayout.Label("Profile", GUILayout.Width(Ui.ChoiceLabelWidth));
@@ -1602,20 +1648,98 @@ public partial class AceCamera : MonoBehaviour
             }
             GUILayout.EndHorizontal();
         }
+    }
 
-        // Sections scroll when the window would be taller than the screen; the footer stays visible.
-        win.BeginBody();
+    // VR tablet: the same profile controls as rows of laser buttons (no IMGUI styles, focus or key events).
+    void DrawVrProfileBar()
+    {
+        Ui.BeginRow();
+        Ui.Label("Profile", Ui.ChoiceLabelWidth);
+        if (Ui.Button(ActiveProfile.Name + (profileDropdownOpen ? "   ^" : "   v"), profileDropdownOpen, 0f, true))
+        {
+            profileDropdownOpen = !profileDropdownOpen;
+            if (profileDropdownOpen)
+            {
+                renamingProfile = false;
+                confirmDeleteProfile = false;
+            }
+        }
+        if (Ui.FixedButton("+", 40f, false, profiles.Count < AceCameraCommon.MaxProfiles)) AddNewProfile();
+        if (Ui.FixedButton("Ren", 52f, renamingProfile))
+        {
+            renamingProfile = !renamingProfile;
+            if (renamingProfile)
+            {
+                renameDraft = ActiveProfile.Name;
+                profileDropdownOpen = false;
+                confirmDeleteProfile = false;
+            }
+        }
+        if (Ui.FixedButton("-", 40f, confirmDeleteProfile, profiles.Count > 1))
+        {
+            confirmDeleteProfile = !confirmDeleteProfile;
+            if (confirmDeleteProfile)
+            {
+                profileDropdownOpen = false;
+                renamingProfile = false;
+            }
+        }
+        Ui.EndRow();
 
-        DrawViewSettings();
+        if (profileDropdownOpen)
+        {
+            bool useScroll = profiles.Count > 6;
+            if (useScroll) Ui.BeginScroll(ref profileScroll, 200f);
+            int curSlot = ActiveSlot;
+            for (int i = 0; i < profiles.Count; i++)
+            {
+                bool isCur = i == curSlot;
+                if (Ui.Button((isCur ? "> " : "   ") + profiles[i].Name, isCur, 30f, true))
+                {
+                    SetActiveProfileSlot(i, false);
+                    profileDropdownOpen = false;
+                    break;
+                }
+            }
+            if (useScroll) Ui.EndScroll();
+        }
 
-        // One-click preset loader into current profile (keeps profile name)
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("Preset", GUILayout.Width(Ui.ChoiceLabelWidth));
-        if (GUILayout.Button("Rigid")) ApplyPresetToActiveSlot(AceCameraPreset.Rigid);
-        if (GUILayout.Button("Dynamic")) ApplyPresetToActiveSlot(AceCameraPreset.Dynamic);
-        if (GUILayout.Button("Velocity")) ApplyPresetToActiveSlot(AceCameraPreset.Velocity);
-        GUILayout.EndHorizontal();
+        if (renamingProfile && Ui.TextEntry("AceCameraProfileName", "Name", ref renameDraft, Ui.ChoiceLabelWidth))
+        {
+            string nextName = AceCameraProfile.SanitizeName(renameDraft, "Profile " + (ActiveSlot + 1));
+            ActiveProfile.Name = nextName;
+            renamingProfile = false;
+            MarkDirty();
+            Show("Renamed: " + nextName);
+        }
 
+        if (confirmDeleteProfile && profiles.Count > 1)
+        {
+            Ui.BeginRow();
+            Ui.Label("Remove \"" + ActiveProfile.Name + "\"?");
+            if (Ui.FixedButton("Remove", 84f)) RemoveActiveProfile();
+            if (Ui.FixedButton("Cancel", 76f)) confirmDeleteProfile = false;
+            Ui.EndRow();
+        }
+
+        if (GameUi.InLevel && common.Enabled && Alive(hookedCamMgr) && aceController != null)
+        {
+            if (IsAceCameraSelected(hookedCamMgr))
+            {
+                string status = "In Ace Camera (" + ActiveProfile.Name + ")";
+                if (hasLastOutput)
+                    status += string.Format(IC, "  {0:0.0} G", lastOutput.VerticalG);
+                Ui.Label(status);
+            }
+            else if (Ui.Button("Switch to Ace Camera"))
+            {
+                SelectAceCamera(hookedCamMgr, true, true);
+            }
+        }
+    }
+
+    void DrawProfileSections(bool vr)
+    {
         AceCameraProfile p = ActiveProfile;
         if (Ui.Fold(ref foldCamera, "Camera"))
         {
@@ -1645,7 +1769,7 @@ public partial class AceCamera : MonoBehaviour
             p.RecenterSpeed = MenuRange("Speed", p.RecenterSpeed, 1f, 20f, 0.5f, p.RecenterSpeed.ToString("0.0", IC));
         }
 
-        if (Ui.Fold(ref foldFov, "Dynamic FOV"))
+        if (!vr && Ui.Fold(ref foldFov, "Dynamic FOV"))
         {
             p.SpeedFovMax = MenuRange("Speed FOV", p.SpeedFovMax, 0f, 30f, 0.5f, "+" + p.SpeedFovMax.ToString("0.0", IC) + " deg");
             p.GFovMax = MenuRange("High-G FOV", p.GFovMax, 0f, 25f, 0.5f, "+" + p.GFovMax.ToString("0.0", IC) + " deg");
@@ -1676,7 +1800,7 @@ public partial class AceCamera : MonoBehaviour
             }
             if (keyIdx < 0)
             {
-                GUILayout.Label("  Custom key (cfg): " + Keys.Label(p.KeyTargetHold));
+                Ui.Label("  Custom key (cfg): " + Keys.Label(p.KeyTargetHold));
             }
 
             int modeIdx = p.TargetHoldToggle ? 1 : 0;
@@ -1694,21 +1818,22 @@ public partial class AceCamera : MonoBehaviour
 
         if (Ui.Fold(ref foldAdvanced, "Advanced"))
         {
-            if (Ui.ScaleRow(ref p.UiScale)) { ShareScreenPrefs(p); MarkDirty(); }
-            bool showButton = MenuToggle(p.ShowButton, "Screen button (drag to move)");
+            // VR tablet: no UI size or screen button position
+            if (!vr && Ui.ScaleRow(ref p.UiScale)) { ShareScreenPrefs(p); MarkDirty(); }
+            bool showButton = MenuToggle(p.ShowButton, vr ? "Show ACE in the tablet mod list" : "Screen button (drag to move)");
             if (showButton != p.ShowButton) { p.ShowButton = showButton; ShareScreenPrefs(p); }
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Reset button pos"))
+            Ui.BeginRow();
+            if (!vr && Ui.Button("Reset button pos"))
             {
                 p.ButtonPos = new Vector2(-1f, -1f);
                 ShareScreenPrefs(p);
                 win.Unplace();
                 MarkDirty();
             }
-            if (GUILayout.Button("Dump info")) WriteDiagnosticDump();
-            GUILayout.EndHorizontal();
+            if (Ui.Button("Dump info")) WriteDiagnosticDump();
+            Ui.EndRow();
 
-            GUILayout.Label("Keys: Target Hold " + KeyDisplay(p.KeyTargetHold)
+            Ui.Label("Keys: Target Hold " + KeyDisplay(p.KeyTargetHold)
                 + (p.TargetKeyHoldEnabled ? " + NextTarget hold" : "")
                 + ", Buttons " + KeyDisplay(p.KeyButton)
                 + (p.KeyProfile != KeyCode.None ? ", Profile " + KeyDisplay(p.KeyProfile) : "")
