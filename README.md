@@ -1,25 +1,39 @@
 # SP1-Segrds-Mod
 
-Six standalone Unity mods for the PC edition of **SimplePlanes 1**. Each mod is an independent Unity project and can be built and installed on its own.
+Independent mods for **SimplePlanes 1** on PC. SPGraphics and the optional SPLauncher are available as Windows x64 downloads. The six other mods also include Unity projects here.
 
-[**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**Latest release (`.spmod`)**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest) · [**SimplePlanes 2 mods**](https://github.com/Segrene/SP2-Segrds-Mod)
+[**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**SPGraphics 1.0**](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0) · [**All releases**](https://github.com/Segrene/SP1-Segrds-Mod/releases) · [**SimplePlanes 2 mods**](https://github.com/Segrene/SP2-Segrds-Mod)
 
 > **AI disclosure** — These mods contain AI-generated code, and AI helped write the documentation. Bugs and inaccuracies may remain; please report issues on [GitHub Issues](https://github.com/Segrene/SP1-Segrds-Mod/issues).
 
-## Mods
+## SPGraphics 1.0 · Windows x64
+
+[**Download SPGraphics 1.0**](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPGraphics-1.0-win64.zip) · [Optional SPLauncher 0.3](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPLauncher-0.3-win64.zip) · [Setup and recovery](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0)
+
+[![The tail fin, green stripe and red light reflected in the glossy wing of a jet above the coast.](docs/images/spgraphics-1.0-rt.png)](docs/images/spgraphics-1.0-rt.png)
+
+*Captured in SimplePlanes 1 at 3840 × 2160 with polished paint and DX12 ray-traced reflections.*
+
+SPGraphics extends view distance and updates lighting and materials in flight. Vanilla Enhanced is included. Close the game and copy both files from the ZIP's `Mods` folder to `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\`. Enable **SPGraphics**, disable **ViewDistance** and restart.
+
+**Ray tracing is off by default.** Choose **DX12 → Launch game** in SPLauncher or add `-force-d3d12` to Steam launch options. With a DXR-capable GPU, open **F8 → SPGraphics** in flight. Enable **Lighting → Prefer hardware rays (DX12)** and **Reflections → Opaque RT reflections**.
+
+Tested on one RTX 3090 system. Other systems may experience graphics issues or crashes. To switch back, remove the launch flag or use `-force-d3d11`. Use the launcher's regular launch button. Its optional benchmark expects an older internal version number.
+
+## Other mods
 
 | Mod | Version | Scope | Links | Summary |
 | --- | --- | --- | --- | --- |
-| **WutheringWinds** | 1.1 | Weather | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringWinds.spmod) | Fly through layered clouds, local rain and thunderheads with wind shear, turbulence and adjustable lightning effects. |
-| **WutheringTides** | 1.1 | Ocean | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringTides.spmod) | GPU waves, whitecaps, moving ship decks and optional wave buoyancy. Auto mode follows WutheringWinds. |
-| **AceCamera** | 1.6 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod) | Start flights in Ace Camera and skip selected views when cycling manually. Includes optional cockpit and aircraft camera motion, customizable chase profiles, dynamic FOV and Target Hold. |
-| **FlightHUD** | 1.23 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod) | Pair with WutheringWinds for storm cells, wind and lightning alerts on the HUD and weather radar on the minimap and World Map. Optionally hide dynamic FT labels while the HUD is visible. Includes route guidance, flight instruments and combat displays. |
-| **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
-| **ViewDistance** | 1.12 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod) | F9 keeps the desktop controls visible. Press Insert to hide or restore them. Adjust island loading, camera range, fog, sea surface, terrain detail and LOD. |
+| **WutheringWinds** | 1.1 | Weather | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringWinds.spmod) | Fly through layered clouds, local rain and thunderheads with wind shear, turbulence and adjustable lightning effects. |
+| **WutheringTides** | 1.1 | Ocean | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringTides.spmod) | GPU waves, whitecaps, moving ship decks and optional wave buoyancy. Auto mode follows WutheringWinds. |
+| **AceCamera** | 1.6 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/AceCamera.spmod) | Start flights in Ace Camera and skip selected views when cycling manually. Includes optional cockpit and aircraft camera motion, customizable chase profiles, dynamic FOV and Target Hold. |
+| **FlightHUD** | 1.23 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/FlightHUD.spmod) | Pair with WutheringWinds for storm cells, wind and lightning alerts on the HUD and weather radar on the minimap and World Map. Optionally hide dynamic FT labels while the HUD is visible. Includes route guidance, flight instruments and combat displays. |
+| **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
+| **ViewDistance** | 1.12 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/ViewDistance.spmod) | F9 keeps the desktop controls visible. Press Insert to hide or restore them. Adjust island loading, camera range, fog, sea surface, terrain detail and LOD. |
 
-## Download and Install
+## Install the six mods above
 
-Subscribe on **Steam Workshop**, or download the `.spmod` files from [**Releases**](https://github.com/Segrene/SP1-Segrds-Mod/releases/latest) (Windows + macOS bundles, with `SHA256SUMS.txt`) and place them in:
+Subscribe on **Steam Workshop** or get the [Windows and macOS bundles](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/v2026.12.20). Place the downloaded `.spmod` files in this folder.
 
 ```text
 %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\
@@ -61,6 +75,7 @@ Keep holding **N** or leave Toggle on to watch a destroyed target for 3 seconds.
 
 Each mod writes its configuration file under `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\`:
 
+- `SPGraphics\graphics.json` and `SPGraphics\spgraphics.cfg`
 - `WutheringWinds\wutheringwinds.cfg`
 - `WutheringTides\wutheringtides.cfg`
 - `AceCamera\acecamera.cfg`
@@ -70,7 +85,9 @@ Each mod writes its configuration file under `%USERPROFILE%\AppData\LocalLow\Jun
 
 To remove a mod, disable it in the in-game **Mods** menu and delete its `.spmod` (and `.spmod-info`) file from the `Mods\` folder. Optionally delete its settings folder above.
 
-## Build from Source
+## Build the six Unity projects from source
+
+The build instructions apply to WutheringWinds, WutheringTides, AceCamera, FlightHUD, RefModel and ViewDistance. SPGraphics and SPLauncher are distributed separately as binaries.
 
 Proprietary SimplePlanes ModTools assemblies (`Assets/Jundroo/`) are **not** included in this repository. Before building, prepare the following:
 

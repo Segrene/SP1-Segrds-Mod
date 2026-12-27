@@ -89,6 +89,19 @@
     button.btn { font-family: inherit; cursor: pointer; }
     [hidden] { display: none !important; }
     :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+    .feature { margin: 0 0 26px; }
+    .feature .visual { border-radius: 10px; overflow: hidden; background: #080c10; }
+    .feature img { display: block; width: 100%; height: auto; }
+    .feature h2 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+    .feature .section-head { margin-top: 0; }
+    .feature p { margin: 10px 0 16px; color: var(--muted); font-size: 14px; }
+    .feature .caption { font-size: 13px; }
+    .feature .caption a { color: var(--cyan); }
+    .feature .links { align-items: center; }
+    @media (max-width: 560px) {
+      .wrap { padding: 22px 16px 40px; }
+      .feature .btn { text-align: center; flex: 1 1 100%; }
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
@@ -235,16 +248,34 @@
     <header>
       <p class="eyebrow">SimplePlanes 1 · PC Mods</p>
       <h1>SP1-Segrds-Mod</h1>
-      <p class="lead">Six standalone mods for SimplePlanes on PC. Download <code>.spmod</code> files from Steam Workshop or GitHub Releases, or build from source.</p>
       <div class="links">
-        <a class="btn primary" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest">Download .spmod</a>
-        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod">GitHub Repository</a>
+        <a class="btn primary" href="#spgraphics">SPGraphics</a>
+        <a class="btn" href="#mods">Other mods</a>
+        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod">GitHub</a>
         <a class="btn" href="https://github.com/Segrene/SP2-Segrds-Mod">SimplePlanes 2 Mods</a>
       </div>
     </header>
 
-    <div class="section-head">
-      <h2>Released mods</h2>
+    <section class="feature" id="spgraphics" aria-labelledby="spgraphics-title">
+      <div class="section-head">
+        <h2 id="spgraphics-title">SPGraphics 1.0</h2>
+        <span class="tag first">Windows x64 · SimplePlanes 1</span>
+      </div>
+      <a class="visual" href="images/spgraphics-1.0-rt.png" aria-label="Open the original 4K in-game screenshot">
+        <img src="images/spgraphics-1.0-rt.png" width="3840" height="2160" fetchpriority="high" alt="A jet above the coast. Its polished wing reflects the tail fin, green stripe and red light.">
+      </a>
+      <p class="caption">Look for the red light and green stripe reflected in the wing. Captured in flight with polished paint and DX12 ray tracing. <a href="images/spgraphics-1.0-rt.png">View in 4K</a></p>
+      <div class="links">
+        <a class="btn primary" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPGraphics-1.0-win64.zip">Download SPGraphics 1.0</a>
+        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPLauncher-0.3-win64.zip">SPLauncher 0.3 · Optional</a>
+        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0">Install &amp; troubleshooting</a>
+      </div>
+      <p>Extend view distance and update lighting and materials with the included Vanilla Enhanced pack. Disable ViewDistance before flying. <strong>Ray tracing is off by default.</strong> On a DXR-capable GPU, choose DX12 in SPLauncher or add <code>-force-d3d12</code> in Steam, then enable hardware rays and opaque RT reflections under <strong>F8 → SPGraphics</strong>.</p>
+      <p class="note">Tested on one RTX 3090 system. Other hardware may show visual glitches or crashes. To switch back to DX11, use <code>-force-d3d11</code>.</p>
+    </section>
+
+    <div class="section-head" id="mods">
+      <h2>Other mods</h2>
       <button class="btn" type="button" id="motion" hidden>Play previews</button>
     </div>
     <p class="lead">Select a preview to enlarge it. Animations play in HD here and Full HD when enlarged. For the weather radar shown in the clips, enable FlightHUD and WutheringWinds together.</p>
@@ -261,7 +292,7 @@
           <p>Choose from 16 weather presets, from sea fog to towering thunderstorms. Fly through gusts and heavy rain, or test your instruments against lightning strikes.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringWinds.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringWinds.spmod">.spmod</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/WutheringWinds">Source</a>
           </div>
         </div>
@@ -278,7 +309,7 @@
           <p>Skim rolling waves and whitecaps or land on a pitching carrier deck. Link the ocean to WutheringWinds so waves follow the wind and storm clouds darken the water.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/WutheringTides.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringTides.spmod">.spmod</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/WutheringTides">Source</a>
           </div>
         </div>
@@ -295,7 +326,7 @@
           <p>Start flights in Ace Camera and skip selected views when cycling manually. Includes optional cockpit and aircraft camera motion, customizable chase profiles, dynamic FOV and Target Hold.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/AceCamera.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/AceCamera.spmod">.spmod</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/AceCamera">Source</a>
           </div>
         </div>
@@ -313,7 +344,7 @@
           <p>Pair with WutheringWinds for storm cells, wind and lightning alerts on the HUD and weather radar on the minimap and World Map. Optionally hide dynamic FT labels while the HUD is visible. Includes route guidance, flight instruments and combat displays.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/FlightHUD.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/FlightHUD.spmod">.spmod</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/FlightHUD">Source</a>
           </div>
         </div>
@@ -331,7 +362,7 @@
           <p>3D wireframe reference overlay for the aircraft designer supporting <code>.obj</code>, <code>.gltf</code>, and <code>.glb</code> models with edge-angle, frame, rib, and profile controls.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/RefModel.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/RefModel.spmod">.spmod</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/RefModel">Source</a>
           </div>
         </div>
@@ -349,16 +380,16 @@
           <p>F9 keeps the desktop controls visible. Press Insert to hide or restore them. Adjust island loading, camera range, fog, sea surface, terrain detail and LOD.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/latest/download/ViewDistance.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/ViewDistance.spmod">.spmod</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/ViewDistance">Source</a>
           </div>
         </div>
       </article>
     </div>
 
-    <h2>Build Prerequisites</h2>
+    <h2>Build the six Unity projects</h2>
     <div class="box">
-      <p style="margin:0;color:var(--muted);">Proprietary Jundroo ModTools binaries (<code>Assets/Jundroo/</code>) are excluded from the repository. To build identical <code>.spmod</code> files locally, you need:</p>
+      <p style="margin:0;color:var(--muted);">SPGraphics and SPLauncher are binary downloads. The six projects above require Unity. Proprietary Jundroo ModTools binaries (<code>Assets/Jundroo/</code>) are excluded from the repository. To build identical <code>.spmod</code> files locally, you need:</p>
       <ul>
         <li><strong>SimplePlanes 1 (PC / Steam)</strong> — import the official <code>SimplePlanes ModTools</code> <code>.unitypackage</code> from your game's <code>ModTools</code> folder into each Unity project.</li>
         <li><strong>Unity 2022.3.9f1</strong> — exact version required by SimplePlanes ModTools.</li>
@@ -371,12 +402,12 @@ unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -execute
 unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.SetupAndBuild
 unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildMod
 unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -executeMethod ViewDistanceBatch.BuildMod</code></pre>
-      <p class="note"><strong>Manual install:</strong> copy any <code>.spmod</code> into <code>%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\</code> and enable it in the in-game Mods menu.</p>
+      <p class="note"><strong>Manual install for the six projects</strong> · Copy each <code>.spmod</code> into <code>%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\</code> and enable it in the in-game Mods menu.</p>
     </div>
 
     <footer>
       <p style="margin:0 0 6px;"><strong>AI disclosure:</strong> These mods contain AI-generated code, and AI helped write the documentation. Please report issues on <a href="https://github.com/Segrene/SP1-Segrds-Mod/issues">GitHub Issues</a>.</p>
-      <p style="margin:0;">Released under the <a href="https://github.com/Segrene/SP1-Segrds-Mod/blob/main/LICENSE">MIT License</a>. Unofficial mods; not affiliated with or endorsed by Jundroo, LLC. Game files and Jundroo ModTools binaries are not included. RefModel preview features the Supermarine Spitfire LF Mk IXc model by mgg8 (CC0 1.0).</p>
+      <p style="margin:0;">Source code in this repository is released under the <a href="https://github.com/Segrene/SP1-Segrds-Mod/blob/main/LICENSE">MIT License</a>. Unofficial mods; not affiliated with or endorsed by Jundroo, LLC. Game files and Jundroo ModTools binaries are not included. RefModel preview features the Supermarine Spitfire LF Mk IXc model by mgg8 (CC0 1.0).</p>
     </footer>
   </div>
   <dialog aria-labelledby="viewer-title">
@@ -419,7 +450,7 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
     motion.hidden = false;
 
     if (viewer.showModal) {
-      for (const link of document.querySelectorAll('.visual')) {
+      for (const link of document.querySelectorAll('article .visual')) {
         link.addEventListener('click', event => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
