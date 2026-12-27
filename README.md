@@ -1,6 +1,6 @@
 # SP1-Segrds-Mod
 
-Independent mods for **SimplePlanes 1** on PC. SPGraphics and the optional SPLauncher are available as Windows x64 downloads. The six other mods also include Unity projects here.
+Independent mods for **SimplePlanes 1** on PC. This repository includes seven Unity mod projects, the optional FSR bridge and the Windows launcher.
 
 [**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**SPGraphics 1.0**](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0) · [**All releases**](https://github.com/Segrene/SP1-Segrds-Mod/releases) · [**SimplePlanes 2 mods**](https://github.com/Segrene/SP2-Segrds-Mod)
 
@@ -9,6 +9,8 @@ Independent mods for **SimplePlanes 1** on PC. SPGraphics and the optional SPLau
 ## SPGraphics 1.0 · Windows x64
 
 [**Download SPGraphics 1.0**](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPGraphics-1.0-win64.zip) · [Optional SPLauncher 0.3](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPLauncher-0.3-win64.zip) · [Setup and recovery](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0)
+
+[**SPGraphics 1.0 source and build**](SPGraphics/) · [FSR bridge](SPGraphics/Native/) · [SPLauncher 0.3](SPLauncher/) · [Third-party notices](SPGraphics/THIRD_PARTY.md)
 
 [![The tail fin, green stripe and red light reflected in the glossy wing of a jet above the coast.](docs/images/spgraphics-1.0-rt.png)](docs/images/spgraphics-1.0-rt.png)
 
@@ -85,9 +87,13 @@ Each mod writes its configuration file under `%USERPROFILE%\AppData\LocalLow\Jun
 
 To remove a mod, disable it in the in-game **Mods** menu and delete its `.spmod` (and `.spmod-info`) file from the `Mods\` folder. Optionally delete its settings folder above.
 
-## Build the six Unity projects from source
+## Build from source
 
-The build instructions apply to WutheringWinds, WutheringTides, AceCamera, FlightHUD, RefModel and ViewDistance. SPGraphics and SPLauncher are distributed separately as binaries.
+For **SPGraphics 1.0**, follow the [Windows build instructions](SPGraphics/README.md). The project includes Vanilla Enhanced. The [FSR 3.1 bridge](SPGraphics/Native/README.md) and [SPLauncher 0.3](SPLauncher/README.md) build separately. The original release tag predates the source publication. Use this checkout for the source.
+
+### Other Unity mods
+
+The instructions below apply to WutheringWinds, WutheringTides, AceCamera, FlightHUD, RefModel and ViewDistance.
 
 Proprietary SimplePlanes ModTools assemblies (`Assets/Jundroo/`) are **not** included in this repository. Before building, prepare the following:
 
@@ -138,4 +144,4 @@ unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -execute
 
 ## License
 
-Source code in this repository is released under the [MIT License](LICENSE). Unofficial mods; not affiliated with or endorsed by Jundroo, LLC. SimplePlanes game files and Jundroo ModTools binaries are not included. The RefModel preview image features the Supermarine Spitfire LF Mk IXc model by `mgg8` on Sketchfab (CC0 1.0).
+Original code is released under the [MIT License](LICENSE). See the [third-party notices](SPGraphics/THIRD_PARTY.md) for external components. These unofficial mods are independent of Jundroo, LLC. SimplePlanes game files and Jundroo ModTools binaries are not included. The RefModel preview image features the Supermarine Spitfire LF Mk IXc model by `mgg8` on Sketchfab (CC0 1.0).

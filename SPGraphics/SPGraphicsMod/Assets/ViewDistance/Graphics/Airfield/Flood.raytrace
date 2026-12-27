@@ -1,0 +1,29 @@
+#pragma max_recursion_depth 1
+// One perspective visibility map per active fixture, packed in quadrants.
+#include "../Reconstruction/SceneTrace.hlsl"
+RWTexture2D<float4> _LampAtlas;
+float4 _P0,_P1,_P2,_P3,_D0,_D1,_D2,_D3;
+[shader("raygeneration")]
+void LocalLight()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    uint side=DispatchRaysDimensions().x/2;
+    uint lamp=(id.x/side)+2*(id.y/side);
+    float4 origin=lamp==0?_P0:lamp==1?_P1:lamp==2?_P2:_P3;
+    float4 cone=lamp==0?_D0:lamp==1?_D1:lamp==2?_D2:_D3;
+    _LampAtlas[id]=0;
+    if(origin.w<=0)return;
+    float2 slope=((id%side)+0.5)*(2.0/side)-1.0;
+    if(dot(slope,slope)>1.015)return;
+    float3 x=normalize(cross(float3(0,0,1),cone.xyz));
+    float3 y=cross(cone.xyz,x);
+    float3 direction=normalize(cone.xyz+(x*slope.x+y*slope.y)*cone.w);
+    WTHit hit=TraceInterval(origin.xyz,direction,0.55,origin.w,3);
+    if(hit.distance<=0){_LampAtlas[id]=float4(0,0,0,origin.w);return;}
+    // Decode to linear light like GI. Untagged pavement retains its
+    // independent local-light fallback. Alpha is the blocker distance.
+    float3 diffuse=hit.tint==0 ? 0.32 : Albedo(hit.tint)*NonMetal(hit.tint);
+    float incidence=saturate(dot(-direction,hit.normal));
+    float strength=incidence*saturate(1-dot(slope,slope))/(1+18*pow(hit.distance/origin.w,2));
+    _LampAtlas[id]=float4(diffuse*strength,hit.distance);
+}

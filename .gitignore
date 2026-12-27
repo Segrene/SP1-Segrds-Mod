@@ -1,10 +1,10 @@
 # Official SimplePlanes ModTools (proprietary; import locally from your SimplePlanes installation)
-Assets/Jundroo/
-Assets/Jundroo.meta
+**/Assets/Jundroo/
+**/Assets/Jundroo.meta
 
 # ModTools build staging & outputs
-Assets/_ModAssets_/
-Assets/_ModAssets_.meta
+**/Assets/_ModAssets_/
+**/Assets/_ModAssets_.meta
 ModAssetBundles/
 [Bb]uild/
 *.spmod
@@ -26,3 +26,11 @@ ModAssetBundles/
 .vs/
 .vsconfig
 *.log
+
+# SPGraphics generates its scene in the batch build.
+/SPGraphics/SPGraphicsMod/Assets/ViewDistance/ViewDistance.unity
+/SPGraphics/SPGraphicsMod/Assets/ViewDistance/ViewDistance.unity.meta
+/SPLauncher/[Bb]in/
+!/SPLauncher/SPLauncher.csproj
+/SPLauncher/Assets/Flight.jpg
+/SPLauncher/Assets/Launcher.ico

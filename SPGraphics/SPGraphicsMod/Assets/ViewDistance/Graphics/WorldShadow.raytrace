@@ -1,0 +1,25 @@
+#pragma max_recursion_depth 1
+
+#include "Reconstruction/SceneTrace.hlsl"
+
+// Keep the shadow output independent from live and cached GI dispatches.
+float4 _WTMap;
+float3 _WTLightDir;
+
+// Trace *towards* sea level from the light side. A ray from the water
+// would find only the first cliff, leaving air behind a taller ridge lit.
+// Mask 1 excludes movable receivers from the world-locked cache.
+RWTexture2D<float2> _WTSunOut;
+[shader("raygeneration")]
+void WTWorldSun()
+{
+    uint2 id = DispatchRaysIndex().xy;
+    float2 xz = ((float2(id)+0.5)/DispatchRaysDimensions().xy-0.5)*_WTMap.x;
+    float reach = min(9200/_WTLightDir.y,1.45*_WTMap.x/max(0.01,length(_WTLightDir.xz)));
+    float3 top = float3(xz.x,0,xz.y)+reach*_WTLightDir;
+    WTHit hit = TraceScene(top,-_WTLightDir,reach,1);
+    float3 p = top - _WTLightDir*hit.distance;
+    float edge = max(abs(p.x),abs(p.z))/_WTMap.x;
+    float weight = hit.distance>0 && p.y>0 ? 1-smoothstep(0.42,0.5,edge) : 0;
+    _WTSunOut[id] = float2(p.y,1)*weight;
+}

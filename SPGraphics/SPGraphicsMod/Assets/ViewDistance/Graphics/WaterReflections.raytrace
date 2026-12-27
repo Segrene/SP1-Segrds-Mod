@@ -1,0 +1,32 @@
+#pragma max_recursion_depth 1
+
+#include "Irradiance.hlsl"
+
+RWTexture2D<float4> _WTMirrorOut;
+Texture2D<float4> _WTIncident;
+
+// The raster pass supplies the exact Gerstner hit point and a quantized
+// stereographic direction. Only geometry contributes; sky is composed by WT.
+[shader("raygeneration")]
+void WTMirror()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    float4 seed=_WTIncident.Load(int3(id,0));
+    _WTMirrorOut[id]=0;
+    if (seed.w<1) return;
+    uint packed=(uint)(seed.w-1);
+    float2 k=float2(packed&4095,packed>>12)*(2.0/4095)-1;
+    float kk=dot(k,k);
+    float3 dir=float3(2*k.x,1-kk,2*k.y)/(1+kk);
+    if (dir.y<=0) return;
+    float3 origin=seed.xyz+_WTEye.xyz;
+    float reach=min(_WTMap.x*0.55,max(1400,_WTMap.y*4));
+    WTHit contact=TraceScene(origin,dir,reach,3);
+    if (contact.distance<=0) return;
+    float3 p=origin+dir*contact.distance;
+    if (p.y< -2) return;
+    float3 rgb=Radiance(contact,p)+contact.emission;
+    if (_WTGamma!=0) rgb=pow(max(rgb,0),1.0/2.2);
+    float blend=1-smoothstep(0.68,1,contact.distance/reach);
+    _WTMirrorOut[id]=float4(rgb,1)*blend;
+}

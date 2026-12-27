@@ -1,0 +1,135 @@
+#pragma max_recursion_depth 1
+#include "SceneTrace.hlsl"
+#include "../SurfaceRay.hlsl"
+
+float4 _WTEye, _WTMap, _SPGWaveSize;
+float3 _WTX, _WTY, _WTZ;
+RWTexture2D<float4> _SPGDiffuse, _SPGSpecular, _SPGNormal;
+Texture2D<float> _SPGDepth;
+Texture2D<float4> _SPGWave, _SPGMirror, _SPGFarPaint;
+RWTexture2D<float> _SPGDistance;
+
+float EyeDepth(float raw)
+{
+    return raw>0 ? _WTMap.w/max(1e-8,raw+_WTMap.z) : 0;
+}
+
+// Pick the more continuous neighbour on each axis so a visible surface never
+// borrows a normal from the sky or an aircraft silhouette.
+float3 Tangent(int2 id,int2 step,float3 delta,float3 view,float depth)
+{
+    int2 hi=int2(DispatchRaysDimensions().xy)-1;
+    float a=EyeDepth(_SPGDepth.Load(int3(clamp(id-step,0,hi),0)));
+    float b=EyeDepth(_SPGDepth.Load(int3(clamp(id+step,0,hi),0)));
+    if(min(abs(depth-a),abs(depth-b))>depth*.04) return 0;
+    return abs(depth-a)<abs(depth-b) ? delta*a+view*(depth-a) : delta*b+view*(b-depth);
+}
+
+[shader("raygeneration")]
+void SPGMaterials()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    float2 inv=1.0/float2(DispatchRaysDimensions().xy);
+    float2 tex=(float2(id)+0.5)*inv;
+    float2 uv=tex*2-1;
+    precise float3 view=_WTZ+_WTX*uv.x+_WTY*uv.y;
+    float scale=length(view);
+    float3 ray=view/scale;
+    float3 eye=_WTEye.xyz;
+    float4 d=0,s=0,n=float4(0,0,0,1);
+    float raster=EyeDepth(_SPGDepth.Load(int3(id,0)));
+    float range=raster*scale;
+    if(range>0.06 && range<60000)
+    {
+        // A wave seed is a camera-relative point, not a visibility test.
+        // Check raster range before accepting a wave behind a pier or hull.
+        bool waves=_SPGWaveSize.z>0;
+        int3 coord=int3(tex*_SPGWaveSize.xy,0);
+        float4 seed=0;
+        if(waves && abs(eye.y+ray.y*range)<14)
+            seed=_SPGWave.Load(coord);
+        if(seed.w>=1 && abs(length(seed.xyz)-range)<max(0.45,range*.012))
+        {
+            uint packed=(uint)(seed.w-1);
+            float2 k=float2(packed&4095,packed>>12)*(2.0/4095)-1;
+            float kk=dot(k,k);
+            float3 dir=float3(2*k.x,1-kk,2*k.y)/(1+kk);
+            float3 halfDir=dir-normalize(seed.xyz);
+            float3 up=dot(halfDir,halfDir)>1e-8 ? normalize(halfDir) : float3(0,1,0);
+            float fresnel=0.02+0.91*pow(1-saturate(dot(-ray,up)),5);
+            d=float4(.006,.026,.045,raster);
+            n=float4(up,.14);
+            s=float4(fresnel.xxx,0);
+            // Skip the reflected ray when the existing mirror already missed.
+            if(_SPGMirror.Load(coord).a>0)
+            {
+                float reach=min(_WTMap.x*.55,max(1400,_WTMap.y*4));
+                WTHit mirror=TraceScene(eye+seed.xyz,dir,reach,3);
+                s.a=max(0,mirror.distance);
+            }
+        }
+        else
+        {
+            WTHit h=(WTHit)0;
+            bool moving=false;
+            float reach=SurfaceReach(_WTMap.xy);
+            // Match the opaque receiver at reflection distances. Preserve
+            // the wider material search for more distant reconstruction.
+            float window=range<reach ? SurfaceWindow(range) : range*.05;
+            if(range<_WTMap.x*.55)
+            {
+                // Reconstruct this raster's near and far planes from the same
+                // reversed-Z projection as EyeDepth. Only the primary material
+                // search is clipped. A reflected ray can still hit CameraPlane.
+                float2 limits=scale*_WTMap.w/max(1e-8,_WTMap.z+float2(1,0));
+                h=SurfacePrimary(eye,ray,range,window,limits,moving);
+            }
+            if(h.distance>0 && abs(h.distance-range)<window)
+            {
+                float3 base=Albedo(h.tint);
+                float nonMetal=NonMetal(h.tint);
+                float3 f0=lerp(base,0.04,nonMetal);
+                float grazing=pow(1-saturate(dot(-ray,h.normal)),5);
+                float3 reflectance=f0+(max(1-h.roughness,f0)-f0)*grazing;
+                d=float4(base*nonMetal,h.distance/scale);
+                n=float4(h.normal,max(0.025,h.roughness));
+                s=float4(reflectance,0);
+                if(h.roughness<.60 || nonMetal<.8 || grazing>.35)
+                {
+                    float3 p=eye+h.distance*ray;
+                    float3 local=_SPGRelativeEye.xyz+h.distance*ray;
+                    float3 start,localStart;
+                    bool secondaryMoving;
+                    WTHit mirror=ReflectedSurface(p,local,moving,SurfaceFace(h),reflect(ray,h.normal),
+                                                 reach,start,localStart,secondaryMoving);
+                    s.a=max(0,mirror.distance);
+                }
+            }
+            // The RTAS deliberately omits tiny meshes. A coherent raster
+            // surface can still supply depth and a normal at any distance.
+            else
+            {
+                float3 tx=Tangent(id,int2(1,0),_WTX*(2*inv.x),view,raster);
+                float3 ty=Tangent(id,int2(0,1),_WTY*(2*inv.y),view,raster);
+                float3 normal=cross(ty,tx);
+                // Test the angle, independent of distance and pixel footprint.
+                if(dot(normal,normal)>1e-8*dot(tx,tx)*dot(ty,ty))
+                {
+                    normal=normalize(normal);
+                    if(dot(ray,normal)>0)normal=-normal;
+                    // A depth match rejects water, intervening buildings and stale LODs.
+                    // Far paint is linear and unlit. Never bake the sky into albedo.
+                    float4 paint=_SPGFarPaint.Load(int3(id,0));
+                    bool match=paint.a>0 && abs(paint.a-raster)<max(.02,raster*.0013);
+                    n=float4(normal,match?.86:.92);
+                    d=float4(match?paint.rgb:float3(.18,.18,.18),raster);
+                    s=float4(.04,.04,.04,0);
+                }
+            }
+        }
+    }
+    _SPGDiffuse[id]=d;
+    _SPGSpecular[id]=s;
+    _SPGNormal[id]=n;
+    _SPGDistance[id]=s.a;
+}

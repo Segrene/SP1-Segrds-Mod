@@ -1,0 +1,828 @@
+{
+  "version": 1,
+  "name": "Vanilla Enhanced",
+  "useTerrain": true,
+  "useAircraft": true,
+  "useEffects": true,
+  "useAirport": true,
+  "useSites": true,
+  "sky": {"aerial": 1, "shafts": 1, "night": 1},
+  "water": true,
+  "waterSpecular": {"x": 0.586, "y": 0.598, "z": 0.614},
+  "terrain": {
+    "shaderPrefix": "SimplePlanes/Terrain",
+    "ice": ["snowstone", "_icy"],
+    "sand": ["maywar", "_sandy"]
+  },
+  "aircraft": {
+    "paintShader": "SimplePlanes/Part - Standard",
+    "palette": 32,
+    "gloss": {"x": 0.83, "y": 0.115, "z": 0.12, "w": 0.94},
+    "tint": {"x": 1, "y": 1, "z": 1},
+    "contactSize": {"x": 2.5, "y": 1, "z": 3.3},
+    "canopy": "Canopy",
+    "glassShader": "Custom/TransparentPartShaderAboveWater",
+    "dials": ["GaugeFace", "AttitudeIndicatorWindow"],
+    "bulb": "LitMesh",
+    "bulbShader": "Unlit/Color",
+    "dialColor": {"x": 1, "y": 0.65, "z": 0.33},
+    "dialDay": 0.007,
+    "dialNight": 0.038,
+    "dialRange": 0.48,
+    "bulbDay": 0.28,
+    "bulbNight": 0.4
+  },
+  "effects": {
+    "core": "Core",
+    "idle": {"x": 1, "y": 0.28, "z": 0.072},
+    "hot": {"x": 1, "y": 0.49, "z": 0.16},
+    "flash": {"x": 1, "y": 0.81, "z": 0.49},
+    "embers": {"x": 1, "y": 0.145, "z": 0.018},
+    "jet": {"x": 6.5, "y": 7, "z": 1.65, "w": 0.07},
+    "blast": {"x": 22, "y": 11, "z": 7.4, "w": 0.68}
+  },
+  "airport": {
+    "label": "Tarpley",
+    "root": "RunwayTarpley(Clone)",
+    "anchor": "RunwayTarpley",
+    "guard": "HargarTarpleyLarge",
+    "datum": {"x": 6019.18, "y": 70, "z": -4661.29},
+    "distance": 9500,
+    "shadowY": 0.54,
+    "glassTint": {"x": 0.034, "y": 0.091, "z": 0.129},
+    "housingMetallic": 0.6,
+    "housingSmoothness": 0.54,
+    "rules": [
+      {"material": "RunwayTarpley1", "role": 0, "renderer": "RunwayTarpley", "metallic": 0.015, "smoothness": 0.33},
+      {"material": "HangarTarpley", "role": 1, "renderer": "HargarTarpley", "rendererPrefix": true, "metallic": 0.29, "smoothness": 0.54},
+      {"material": "MountainBaseWindow", "role": 2, "metallic": 0.45, "smoothness": 0.82}
+    ],
+    "bounds": {"x": 30, "y": 31, "z": -943, "w": 1369},
+    "wear": {"x": 214, "y": 820, "z": 245, "w": 4.8},
+    "edge": {"x": 31.6, "y": -930, "z": 40, "w": -937},
+    "taxi": {"x": 21.5, "y": -900, "z": 35, "w": -905},
+    "lanes": {"x": 1357, "y": 1346, "z": -214, "w": 0.82},
+    "edgeTint": {"x": 1, "y": 0.76, "z": 0.47, "w": 0.38},
+    "taxiTint": {"x": 0.06, "y": 0.3, "z": 1, "w": 0.32},
+    "pool": {"x": 49, "y": 22, "z": -960, "w": 1380},
+    "center": {"start": -920, "step": 20, "count": 114, "x": 0, "y": 0.8, "range": 10.8, "power": 0.72, "color": {"x": 1, "y": 0.91, "z": 0.79}},
+    "side": {"start": -930, "step": 40, "count": 58, "x": 31.6, "y": 0.96, "range": 11, "power": 1.15, "color": {"x": 1, "y": 0.91, "z": 0.79}, "warningCount": 8, "warning": {"x": 1, "y": 0.47, "z": 0.07}},
+    "threshold": {"start": -29.4, "step": 4.9, "near": -940, "far": 1360, "count": 13, "x": 0, "y": 0.86, "range": 6.4, "power": 0.78, "color": {"x": 0.08, "y": 1, "z": 0.43}},
+    "fixtures": {
+      "bulbs": [
+        {"position": {"x": -31.6, "y": 0.88, "z": -930}, "radius": 1.46, "color": {"x": 1, "y": 0.41, "z": 0.035}, "count": 8, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": -31.6, "y": 0.88, "z": -610}, "radius": 1.46, "color": {"x": 1, "y": 0.88, "z": 0.69}, "count": 42, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": -31.6, "y": 0.88, "z": 1070}, "radius": 1.46, "color": {"x": 1, "y": 0.41, "z": 0.035}, "count": 8, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": -235.5, "y": 0.86, "z": -900}, "radius": 1.16, "color": {"x": 0.032, "y": 0.24, "z": 1}, "count": 65, "step": {"x": 0, "y": 0, "z": 35}},
+        {"position": {"x": -29.4, "y": 0.77, "z": -940}, "radius": 1.27, "color": {"x": 0.02, "y": 1, "z": 0.31}, "threshold": -1, "count": 13, "step": {"x": 4.9, "y": 0, "z": 0}},
+        {"position": {"x": 31.6, "y": 0.88, "z": -930}, "radius": 1.46, "color": {"x": 1, "y": 0.41, "z": 0.035}, "count": 8, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": 31.6, "y": 0.88, "z": -610}, "radius": 1.46, "color": {"x": 1, "y": 0.88, "z": 0.69}, "count": 42, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": 31.6, "y": 0.88, "z": 1070}, "radius": 1.46, "color": {"x": 1, "y": 0.41, "z": 0.035}, "count": 8, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": -192.5, "y": 0.86, "z": -900}, "radius": 1.16, "color": {"x": 0.032, "y": 0.24, "z": 1}, "count": 65, "step": {"x": 0, "y": 0, "z": 35}},
+        {"position": {"x": -29.4, "y": 0.77, "z": 1360}, "radius": 1.27, "color": {"x": 0.02, "y": 1, "z": 0.31}, "threshold": 1, "count": 13, "step": {"x": 4.9, "y": 0, "z": 0}},
+        {"position": {"x": 0, "y": 0.64, "z": -920}, "radius": 0.73, "color": {"x": 0.63, "y": 0.5544, "z": 0.4347}, "count": 114, "step": {"x": 0, "y": 0, "z": 20}},
+        {"position": {"x": -380.89, "y": 12.3, "z": 180}, "radius": 2.3, "color": {"x": 1, "y": 0.57, "z": 0.2}},
+        {"position": {"x": -380.89, "y": 12.3, "z": 204}, "radius": 2.3, "color": {"x": 1, "y": 0.57, "z": 0.2}},
+        {"position": {"x": -380.89, "y": 12.3, "z": 228}, "radius": 2.3, "color": {"x": 1, "y": 0.57, "z": 0.2}},
+        {"position": {"x": -380.89, "y": 12.3, "z": 252}, "radius": 2.3, "color": {"x": 1, "y": 0.57, "z": 0.2}},
+        {"position": {"x": -405, "y": 11.8, "z": 193}, "radius": 2.6, "color": {"x": 1, "y": 0.88, "z": 0.69}},
+        {"position": {"x": -405, "y": 11.8, "z": 239}, "radius": 2.6, "color": {"x": 1, "y": 0.88, "z": 0.69}},
+        {"position": {"x": -347.49, "y": 18.76, "z": 153.88}, "radius": 2.05, "color": {"x": 0.53, "y": 0.76, "z": 1}, "count": 3, "step": {"x": 0, "y": 0, "z": 1.12}},
+        {"position": {"x": -347.49, "y": 18.76, "z": 277.88}, "radius": 2.05, "color": {"x": 0.53, "y": 0.76, "z": 1}, "count": 3, "step": {"x": 0, "y": 0, "z": 1.12}},
+        {"position": {"x": -403, "y": 10.68, "z": 182}, "radius": 2.6, "color": {"x": 1, "y": 0.56, "z": 0.255}, "cross": true},
+        {"position": {"x": -426, "y": 12.28, "z": 205}, "radius": 2.6, "color": {"x": 0.23, "y": 0.68, "z": 1}, "cross": true},
+        {"position": {"x": -320, "y": 15.5, "z": 155.66}, "radius": 2.3, "color": {"x": 1, "y": 0.56, "z": 0.255}, "cross": true},
+        {"position": {"x": -312.2, "y": 55, "z": 568.5}, "radius": 2.8, "color": {"x": 1, "y": 0.012, "z": 0.006}}
+      ],
+      "boxes": [
+        {"position": {"x": -31.6, "y": 0.67, "z": -930}, "size": {"x": 0.22, "y": 0.34, "z": 0.22}, "color": {"x": 0.98, "y": 0.6, "z": 0.04}, "count": 58, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": -235.5, "y": 0.65, "z": -900}, "size": {"x": 0.18, "y": 0.32, "z": 0.18}, "color": {"x": 0.98, "y": 0.6, "z": 0.04}, "count": 65, "step": {"x": 0, "y": 0, "z": 35}},
+        {"position": {"x": 31.6, "y": 0.67, "z": -930}, "size": {"x": 0.22, "y": 0.34, "z": 0.22}, "color": {"x": 0.98, "y": 0.6, "z": 0.04}, "count": 58, "step": {"x": 0, "y": 0, "z": 40}},
+        {"position": {"x": -192.5, "y": 0.65, "z": -900}, "size": {"x": 0.18, "y": 0.32, "z": 0.18}, "color": {"x": 0.98, "y": 0.6, "z": 0.04}, "count": 65, "step": {"x": 0, "y": 0, "z": 35}},
+        {"position": {"x": -381.86, "y": 12.65, "z": 180}, "size": {"x": 1.72, "y": 0.26, "z": 1.4}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -381.23, "y": 12.41, "z": 180}, "size": {"x": 0.58, "y": 0.28, "z": 1.28}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -381.86, "y": 12.65, "z": 204}, "size": {"x": 1.72, "y": 0.26, "z": 1.4}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -381.23, "y": 12.41, "z": 204}, "size": {"x": 0.58, "y": 0.28, "z": 1.28}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -381.86, "y": 12.65, "z": 228}, "size": {"x": 1.72, "y": 0.26, "z": 1.4}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -381.23, "y": 12.41, "z": 228}, "size": {"x": 0.58, "y": 0.28, "z": 1.28}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -381.86, "y": 12.65, "z": 252}, "size": {"x": 1.72, "y": 0.26, "z": 1.4}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -381.23, "y": 12.41, "z": 252}, "size": {"x": 0.58, "y": 0.28, "z": 1.28}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -405, "y": 12.02, "z": 193}, "size": {"x": 1.8, "y": 0.35, "z": 1.4}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -405, "y": 16.1, "z": 193}, "size": {"x": 0.095, "y": 8.3, "z": 0.095}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -405, "y": 12.02, "z": 239}, "size": {"x": 1.8, "y": 0.35, "z": 1.4}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -405, "y": 16.1, "z": 239}, "size": {"x": 0.095, "y": 8.3, "z": 0.095}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -348, "y": 9.8, "z": 155}, "size": {"x": 0.36, "y": 19, "z": 0.36}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -348, "y": 1.6, "z": 155}, "size": {"x": 1.3, "y": 2.2, "z": 1.3}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -348, "y": 19, "z": 155}, "size": {"x": 1.2, "y": 0.52, "z": 3.8}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -348, "y": 9.8, "z": 279}, "size": {"x": 0.36, "y": 19, "z": 0.36}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -348, "y": 1.6, "z": 279}, "size": {"x": 1.3, "y": 2.2, "z": 1.3}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -348, "y": 19, "z": 279}, "size": {"x": 1.2, "y": 0.52, "z": 3.8}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}},
+        {"position": {"x": -403, "y": 13.9, "z": 182}, "size": {"x": 0.14, "y": 6.1, "z": 0.14}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}, "cross": true},
+        {"position": {"x": -403, "y": 11.02, "z": 182}, "size": {"x": 1.4, "y": 0.45, "z": 1.3}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}, "cross": true},
+        {"position": {"x": -426, "y": 15.5, "z": 205}, "size": {"x": 0.14, "y": 6.1, "z": 0.14}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}, "cross": true},
+        {"position": {"x": -426, "y": 12.62, "z": 205}, "size": {"x": 1.4, "y": 0.45, "z": 1.3}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}, "cross": true},
+        {"position": {"x": -320, "y": 7.85, "z": 155}, "size": {"x": 0.31, "y": 15.3, "z": 0.31}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}, "cross": true},
+        {"position": {"x": -320, "y": 1.5, "z": 155}, "size": {"x": 1.1, "y": 2.1, "z": 1.1}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}, "cross": true},
+        {"position": {"x": -320, "y": 15.75, "z": 155}, "size": {"x": 1.75, "y": 0.58, "z": 1.15}, "color": {"x": 0.39, "y": 0.43, "z": 0.47}, "cross": true}
+      ],
+      "spots": [
+        {
+          "name": "Apron flood",
+          "position": {"x": -381.23, "y": 12.3, "z": 180},
+          "aim": {"x": -372.23, "y": 0.3, "z": 180},
+          "color": {"x": 1, "y": 0.751, "z": 0.495},
+          "range": 36,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 2.15
+        },
+        {
+          "name": "Apron flood",
+          "position": {"x": -381.23, "y": 12.3, "z": 204},
+          "aim": {"x": -372.23, "y": 0.3, "z": 204},
+          "color": {"x": 1, "y": 0.751, "z": 0.495},
+          "range": 36,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 2.15
+        },
+        {
+          "name": "Apron flood",
+          "position": {"x": -381.23, "y": 12.3, "z": 228},
+          "aim": {"x": -372.23, "y": 0.3, "z": 228},
+          "color": {"x": 1, "y": 0.751, "z": 0.495},
+          "range": 36,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 2.15
+        },
+        {
+          "name": "Apron flood",
+          "position": {"x": -381.23, "y": 12.3, "z": 252},
+          "aim": {"x": -372.23, "y": 0.3, "z": 252},
+          "color": {"x": 1, "y": 0.751, "z": 0.495},
+          "range": 36,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 2.15
+        },
+        {
+          "name": "Apron flood",
+          "position": {"x": -405, "y": 11.8, "z": 193},
+          "aim": {"x": -414, "y": 0.8, "z": 193},
+          "color": {"x": 0.71, "y": 0.846, "z": 1},
+          "range": 42,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 0.65
+        },
+        {
+          "name": "Apron flood",
+          "position": {"x": -405, "y": 11.8, "z": 239},
+          "aim": {"x": -414, "y": 0.8, "z": 239},
+          "color": {"x": 0.71, "y": 0.846, "z": 1},
+          "range": 42,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 0.65
+        },
+        {
+          "name": "Apron flood",
+          "position": {"x": -348, "y": 18.7, "z": 155},
+          "aim": {"x": -336, "y": 0, "z": 176},
+          "color": {"x": 0.71, "y": 0.846, "z": 1},
+          "range": 61,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 1.85
+        },
+        {
+          "name": "Apron flood",
+          "position": {"x": -348, "y": 18.7, "z": 279},
+          "aim": {"x": -336, "y": 0, "z": 258},
+          "color": {"x": 0.71, "y": 0.846, "z": 1},
+          "range": 61,
+          "angle": 115,
+          "inner": 42,
+          "power": 2.55,
+          "crossPower": 1.85
+        },
+        {
+          "name": "Copper",
+          "position": {"x": -403, "y": 10.8, "z": 182},
+          "aim": {"x": -414, "y": 1.2, "z": 193},
+          "color": {"x": 1, "y": 0.56, "z": 0.255},
+          "range": 46,
+          "angle": 83,
+          "inner": 42,
+          "power": 2.23,
+          "crossPower": 2.23,
+          "cross": true
+        },
+        {
+          "name": "Glacier",
+          "position": {"x": -426, "y": 12.4, "z": 205},
+          "aim": {"x": -414, "y": 1.2, "z": 193},
+          "color": {"x": 0.23, "y": 0.68, "z": 1},
+          "range": 46,
+          "angle": 83,
+          "inner": 42,
+          "power": 2.78,
+          "crossPower": 2.78,
+          "cross": true
+        },
+        {
+          "name": "Apron amber",
+          "position": {"x": -320, "y": 15.5, "z": 155},
+          "aim": {"x": -340, "y": 0, "z": 175},
+          "color": {"x": 1, "y": 0.56, "z": 0.255},
+          "range": 61,
+          "angle": 68,
+          "inner": 42,
+          "power": 2.45,
+          "crossPower": 2.45,
+          "cross": true
+        }
+      ]
+    }
+  },
+  "vertexShader": "SimplePlanes/Vertex Colored",
+  "finishes": [
+    {"x": 0.76, "y": 0.34, "z": 0.01, "w": 0},
+    {"x": 0.93, "y": 0.43, "z": 0.01, "w": 0},
+    {"x": 0.93, "y": 0.24, "z": 0.01, "w": 0},
+    {"x": 0.94, "y": 0.42, "z": 0.08, "w": 0},
+    {"x": 1.0, "y": 0.88, "z": 0.47, "w": 0},
+    {"x": 0.95, "y": 0.39, "z": 0.1, "w": 0},
+    {"x": 0.91, "y": 0.66, "z": 0.78, "w": 0},
+    {"x": 1.0, "y": 0.62, "z": 0.12, "w": 0},
+    {"x": 0.93, "y": 0.16, "z": 0.01, "w": 0},
+    {"x": 0.96, "y": 0.18, "z": 0.01, "w": 0},
+    {"x": 1.0, "y": 0.37, "z": 0.0, "w": 0}
+  ],
+  "deck": {"x": 0.95, "y": 0.23, "z": 0.03, "w": 1.2},
+  "materials": [
+    {"material": "RunwayTarpley1", "role": -1, "renderer": "RunwayTarpley"},
+    {"material": "RunwayTarpley1", "role": 0},
+    {"material": "HangerFloor", "role": 0},
+    {"material": "MountainBaseFloor", "role": 0},
+    {"material": "RunwayNorthMat", "role": 0},
+    {"material": "SnowstoneRunwayPhong", "role": 0},
+    {"material": "RunwayShoulder", "role": 0},
+    {"material": "RunwayHangarEntrance", "role": 0},
+    {"material": "RunwayTaxiConcrete", "role": 0},
+    {"material": "RunwayConcrete", "role": 0, "prefix": true},
+    {"material": "RunwayWhite", "role": 1},
+    {"material": "RunwayYellow", "role": 1},
+    {"material": "RunwayLandingZone", "role": 1},
+    {"material": "RunwayHoldLines", "role": 1},
+    {"material": "RunwayThresholdLines", "role": 1},
+    {"material": "RunwayLines", "role": 1, "prefix": true},
+    {"material": "BuildingConcrete", "role": 2, "prefix": true},
+    {"material": "RunwayTerminal", "role": 2},
+    {"material": "MountainBase", "role": 2},
+    {"material": "Barracks", "role": 3, "prefix": true},
+    {"material": "Door_Wood", "role": 3},
+    {"material": "Camo", "role": 3},
+    {"material": "Steel_DarkBrown", "role": 3},
+    {"material": "OpenDoor_Dark", "role": 3},
+    {"material": "SnowstoneAirportStructures", "role": 3},
+    {"material": "Window", "role": 4},
+    {"material": "MountainBaseWindow", "role": 4, "exceptRoot": "RunwayTarpley(Clone)"},
+    {"material": "DestroyerPhong", "role": 5},
+    {"material": "DestroyerWW2Phong", "role": 5},
+    {"material": "CarrierMat", "role": 5},
+    {"material": "ArrestingCableMaterial", "role": 6},
+    {"material": "MountainBaseLights", "role": 7},
+    {"material": "WindSockMAT", "role": 9}
+  ],
+  "attachments": [
+    {"names": ["AirTrafficControlTower", "WindSockPole"], "height": 0.34, "radius": 1.47, "color": {"x": 1, "y": 0.023, "z": 0.006}},
+    {
+      "names": ["Hangar_Mesh", "Hangar2_Mesh"],
+      "height": 1.5,
+      "radius": 1.75,
+      "color": {"x": 1, "y": 0.63, "z": 0.24},
+      "opposite": {"x": 0.38, "y": 0.72, "z": 1},
+      "shortSpan": 6,
+      "longSpan": 14,
+      "split": 8,
+      "rangeScale": 2.3, "smallRadius": 0.86, "power": 2.4, "angle": 124, "inner": 52
+    },
+    {"names": ["RunwayEvilBase", "Satellite", "Satellite (1)"], "height": 0, "radius": 2.75, "color": {"x": 1, "y": 0.023, "z": 0.006}}
+  ],
+  "sites": [
+    {
+      "root": "RunwayNorth(Clone)",
+      "position": {"x": -4472, "y": 276.5, "z": 6172.9},
+      "heading": 80,
+      "absolute": true,
+      "fixtures": {
+        "bulbs": [
+          {"position": {"x": -35, "y": 0.24, "z": -493.5}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 4, "step": {"x": 0, "y": 0, "z": 37.9615385}},
+          {"position": {"x": -35, "y": 0.24, "z": -341.6538462}, "radius": 1.32, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 19, "step": {"x": 0, "y": 0, "z": 37.9615385}},
+          {"position": {"x": -35, "y": 0.24, "z": 379.6153846}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 4, "step": {"x": 0, "y": 0, "z": 37.9615385}},
+          {"position": {"x": -29.75, "y": 0.13, "z": -493.5}, "radius": 1.18, "color": {"x": 0.02, "y": 1, "z": 0.28}, "threshold": -1, "count": 11, "step": {"x": 5.95, "y": 0, "z": 0}},
+          {"position": {"x": 35, "y": 0.24, "z": -493.5}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 4, "step": {"x": 0, "y": 0, "z": 37.9615385}},
+          {"position": {"x": 35, "y": 0.24, "z": -341.6538462}, "radius": 1.32, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 19, "step": {"x": 0, "y": 0, "z": 37.9615385}},
+          {"position": {"x": 35, "y": 0.24, "z": 379.6153846}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 4, "step": {"x": 0, "y": 0, "z": 37.9615385}},
+          {"position": {"x": -29.75, "y": 0.13, "z": 493.5}, "radius": 1.18, "color": {"x": 0.02, "y": 1, "z": 0.28}, "threshold": 1, "count": 11, "step": {"x": 5.95, "y": 0, "z": 0}},
+          {"position": {"x": 0, "y": 0.085, "z": -455.5384615}, "radius": 0.66, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 25, "step": {"x": 0, "y": 0, "z": 37.9615385}}
+        ],
+        "boxes": [],
+        "spots": []
+      }
+    },
+    {
+      "root": "Runway(Clone)",
+      "position": {"x": 26208, "y": 369.5, "z": 52018.5},
+      "heading": 189,
+      "absolute": true,
+      "fixtures": {
+        "bulbs": [
+          {"position": {"x": -32, "y": 0.24, "z": -1280.0}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 10, "step": {"x": 0, "y": 0, "z": 37.6470588}},
+          {"position": {"x": -32, "y": 0.24, "z": -903.5294118}, "radius": 1.32, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 49, "step": {"x": 0, "y": 0, "z": 37.6470588}},
+          {"position": {"x": -32, "y": 0.24, "z": 941.1764706}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 10, "step": {"x": 0, "y": 0, "z": 37.6470588}},
+          {"position": {"x": -27.2, "y": 0.13, "z": -1280.0}, "radius": 1.18, "color": {"x": 0.02, "y": 1, "z": 0.28}, "threshold": -1, "count": 11, "step": {"x": 5.44, "y": 0, "z": 0}},
+          {"position": {"x": 32, "y": 0.24, "z": -1280.0}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 10, "step": {"x": 0, "y": 0, "z": 37.6470588}},
+          {"position": {"x": 32, "y": 0.24, "z": -903.5294118}, "radius": 1.32, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 49, "step": {"x": 0, "y": 0, "z": 37.6470588}},
+          {"position": {"x": 32, "y": 0.24, "z": 941.1764706}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 10, "step": {"x": 0, "y": 0, "z": 37.6470588}},
+          {"position": {"x": -27.2, "y": 0.13, "z": 1280.0}, "radius": 1.18, "color": {"x": 0.02, "y": 1, "z": 0.28}, "threshold": 1, "count": 11, "step": {"x": 5.44, "y": 0, "z": 0}},
+          {"position": {"x": 0, "y": 0.085, "z": -1242.3529412}, "radius": 0.66, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 67, "step": {"x": 0, "y": 0, "z": 37.6470588}},
+          {"position": {"x": 233, "y": 0.19, "z": -1180}, "radius": 0.97, "color": {"x": 0.028, "y": 0.26, "z": 1}, "count": 75, "step": {"x": 0, "y": 0, "z": 31.8918919}}
+        ],
+        "boxes": [],
+        "spots": []
+      }
+    },
+    {
+      "root": "SnowstoneAirBase(Clone)",
+      "position": {"x": 6359.31, "y": 61.46, "z": 141014.9},
+      "heading": 90,
+      "absolute": true,
+      "fixtures": {
+        "bulbs": [
+          {"position": {"x": -35, "y": 0.24, "z": -795.0}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 6, "step": {"x": 0, "y": 0, "z": 37.8571429}},
+          {"position": {"x": -35, "y": 0.24, "z": -567.8571429}, "radius": 1.32, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 31, "step": {"x": 0, "y": 0, "z": 37.8571429}},
+          {"position": {"x": -35, "y": 0.24, "z": 605.7142857}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 6, "step": {"x": 0, "y": 0, "z": 37.8571429}},
+          {"position": {"x": -29.75, "y": 0.13, "z": -795.0}, "radius": 1.18, "color": {"x": 0.02, "y": 1, "z": 0.28}, "threshold": -1, "count": 11, "step": {"x": 5.95, "y": 0, "z": 0}},
+          {"position": {"x": 35, "y": 0.24, "z": -795.0}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 6, "step": {"x": 0, "y": 0, "z": 37.8571429}},
+          {"position": {"x": 35, "y": 0.24, "z": -567.8571429}, "radius": 1.32, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 31, "step": {"x": 0, "y": 0, "z": 37.8571429}},
+          {"position": {"x": 35, "y": 0.24, "z": 605.7142857}, "radius": 1.32, "color": {"x": 1, "y": 0.36, "z": 0.024}, "count": 6, "step": {"x": 0, "y": 0, "z": 37.8571429}},
+          {"position": {"x": -29.75, "y": 0.13, "z": 795.0}, "radius": 1.18, "color": {"x": 0.02, "y": 1, "z": 0.28}, "threshold": 1, "count": 11, "step": {"x": 5.95, "y": 0, "z": 0}},
+          {"position": {"x": 0, "y": 0.085, "z": -757.1428571}, "radius": 0.66, "color": {"x": 1, "y": 0.93, "z": 0.77}, "count": 41, "step": {"x": 0, "y": 0, "z": 37.8571429}},
+          {"position": {"x": 115, "y": 0.18, "z": -596}, "radius": 0.97, "color": {"x": 0.028, "y": 0.26, "z": 1}, "count": 39, "step": {"x": 0, "y": 0, "z": 31.3684211}}
+        ],
+        "boxes": [],
+        "spots": []
+      }
+    },
+    {"root": "AirForceBaseBuildings(Clone)", "fixtures": {"bulbs": [], "boxes": [], "spots": []}},
+    {"root": "RunwayTarpley(Clone)", "fixtures": {"bulbs": [], "boxes": [], "spots": []}},
+    {"root": "MountainBase(Clone)", "fixtures": {"bulbs": [], "boxes": [], "spots": []}},
+    {"root": "WindSock(Clone)", "exclude": {"x": 14336, "y": 184, "z": 58939}, "excludeRadius": 30, "fixtures": {"bulbs": [], "boxes": [], "spots": []}},
+    {
+      "root": "WW2Base(Clone)",
+      "useEarth": true,
+      "position": {"x": 14335.61, "y": 186.505, "z": 58710.2},
+      "heading": 211.6,
+      "absolute": true,
+      "housing": 3,
+      "earth": {"terrain": "JundrooAfbTerrain(Clone)", "color": {"x": 0.49, "y": 0.414, "z": 0.31}, "halfWidth": 18.4, "halfLength": 600, "waviness": 0.57, "frequency": 1.75, "lift": 0.045, "maxSlope": 0.6},
+      "fixtures": {
+        "bulbs": [
+          {"position": {"x": 25.6705327, "y": 3.3688098, "z": -494.7881996}, "radius": 1.75, "color": {"x": 1, "y": 0.74, "z": 0.48}},
+          {"position": {"x": 31.6291888, "y": 2.6650224, "z": -582.1236037}, "radius": 1.75, "color": {"x": 1, "y": 0.86, "z": 0.64}}
+        ],
+        "boxes": [
+          {
+            "position": {"x": 26.0, "y": 0.995, "z": -494.47},
+            "size": {"x": 0.09, "y": 2.3971024, "z": 0.09},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": -0.2270284, "y": 0.0, "z": 0.0, "w": 0.9738881}
+          },
+          {
+            "position": {"x": 26.4589935, "y": 0.995, "z": -495.265},
+            "size": {"x": 0.09, "y": 2.3971024, "z": 0.09},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.1135142, "y": -0.0, "z": 0.1966124, "w": 0.9738881}
+          },
+          {
+            "position": {"x": 25.5410065, "y": 0.995, "z": -495.265},
+            "size": {"x": 0.09, "y": 2.3971024, "z": 0.09},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.1135142, "y": 0.0, "z": -0.1966124, "w": 0.9738881}
+          },
+          {"position": {"x": 26.0, "y": 2.76, "z": -495.0}, "size": {"x": 0.12, "y": 1.4145, "z": 0.12}, "color": {"x": 0.46, "y": 0.42, "z": 0.25}},
+          {"position": {"x": 26, "y": 0.21, "z": -494.78}, "size": {"x": 0.75, "y": 0.47, "z": 0.54}, "color": {"x": 0.46, "y": 0.42, "z": 0.25}},
+          {"position": {"x": 26, "y": 0.45, "z": -494.78}, "size": {"x": 0.81, "y": 0.055, "z": 0.59}, "color": {"x": 0.21, "y": 0.22, "z": 0.17}},
+          {
+            "position": {"x": 26, "y": 3.45, "z": -495},
+            "size": {"x": 0.86, "y": 0.63, "z": 0.54},
+            "color": {"x": 0.46, "y": 0.42, "z": 0.25},
+            "rotation": {"x": 0.0895442, "y": -0.4766878, "z": 0.0488868, "w": 0.8731327}
+          },
+          {
+            "position": {"x": 25.6831969, "y": 3.7395838, "z": -494.7963409},
+            "size": {"x": 0.95, "y": 0.045, "z": 0.37},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0895442, "y": -0.4766878, "z": 0.0488868, "w": 0.8731327}
+          },
+          {
+            "position": {"x": 25.7771477, "y": 3.3324979, "z": -495.3917016},
+            "size": {"x": 0.07, "y": 0.6, "z": 0.12},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0895442, "y": -0.4766878, "z": 0.0488868, "w": 0.8731327}
+          },
+          {
+            "position": {"x": 26.2638295, "y": 3.3324979, "z": -494.6346409},
+            "size": {"x": 0.07, "y": 0.6, "z": 0.12},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0895442, "y": -0.4766878, "z": 0.0488868, "w": 0.8731327}
+          },
+          {
+            "position": {"x": 26.0700028, "y": 3.0485346, "z": -495.0450018},
+            "size": {"x": 0.96, "y": 0.07, "z": 0.12},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0895442, "y": -0.4766878, "z": 0.0488868, "w": 0.8731327}
+          },
+          {
+            "position": {"x": 25.7858462, "y": 3.3972264, "z": -494.8623297},
+            "size": {"x": 0.93, "y": 0.7, "z": 0.13},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0895442, "y": -0.4766878, "z": 0.0488868, "w": 0.8731327}
+          },
+          {
+            "position": {"x": 25.7281894, "y": 3.3830181, "z": -494.8252646},
+            "size": {"x": 0.77, "y": 0.53, "z": 0.04},
+            "color": {"x": 1, "y": 0.74, "z": 0.48},
+            "rotation": {"x": 0.0895442, "y": -0.4766878, "z": 0.0488868, "w": 0.8731327}
+          },
+          {
+            "position": {"x": 32.0, "y": 0.785, "z": -581.47},
+            "size": {"x": 0.09, "y": 2.028916, "z": 0.09},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": -0.2714111, "y": 0.0, "z": 0.0, "w": 0.9624635}
+          },
+          {
+            "position": {"x": 32.4589935, "y": 0.785, "z": -582.265},
+            "size": {"x": 0.09, "y": 2.028916, "z": 0.09},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.1357055, "y": -0.0, "z": 0.2350489, "w": 0.9624635}
+          },
+          {
+            "position": {"x": 31.5410065, "y": 0.785, "z": -582.265},
+            "size": {"x": 0.09, "y": 2.028916, "z": 0.09},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.1357055, "y": 0.0, "z": -0.2350489, "w": 0.9624635}
+          },
+          {"position": {"x": 32.0, "y": 2.2, "z": -582.0}, "size": {"x": 0.12, "y": 1.1275, "z": 0.12}, "color": {"x": 0.46, "y": 0.42, "z": 0.25}},
+          {"position": {"x": 32, "y": 0.21, "z": -581.78}, "size": {"x": 0.75, "y": 0.47, "z": 0.54}, "color": {"x": 0.46, "y": 0.42, "z": 0.25}},
+          {"position": {"x": 32, "y": 0.45, "z": -581.78}, "size": {"x": 0.81, "y": 0.055, "z": 0.59}, "color": {"x": 0.21, "y": 0.22, "z": 0.17}},
+          {
+            "position": {"x": 32, "y": 2.75, "z": -582},
+            "size": {"x": 0.86, "y": 0.63, "z": 0.54},
+            "color": {"x": 0.46, "y": 0.42, "z": 0.25},
+            "rotation": {"x": 0.0624666, "y": -0.8065994, "z": 0.0866677, "w": 0.581364}
+          },
+          {
+            "position": {"x": 31.6400662, "y": 3.0359248, "z": -582.1199779},
+            "size": {"x": 0.95, "y": 0.045, "z": 0.37},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0624666, "y": -0.8065994, "z": 0.0866677, "w": 0.581364}
+          },
+          {
+            "position": {"x": 32.1664875, "y": 2.6327392, "z": -582.4188458},
+            "size": {"x": 0.07, "y": 0.6, "z": 0.12},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0624666, "y": -0.8065994, "z": 0.0866677, "w": 0.581364}
+          },
+          {
+            "position": {"x": 31.8818825, "y": 2.6327392, "z": -581.5650308},
+            "size": {"x": 0.07, "y": 0.6, "z": 0.12},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0624666, "y": -0.8065994, "z": 0.0866677, "w": 0.581364}
+          },
+          {
+            "position": {"x": 32.0826322, "y": 2.349359, "z": -581.9724559},
+            "size": {"x": 0.96, "y": 0.07, "z": 0.12},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0624666, "y": -0.8065994, "z": 0.0866677, "w": 0.581364}
+          },
+          {
+            "position": {"x": 31.7589727, "y": 2.6947646, "z": -582.0803424},
+            "size": {"x": 0.93, "y": 0.7, "z": 0.13},
+            "color": {"x": 0.21, "y": 0.22, "z": 0.17},
+            "rotation": {"x": 0.0624666, "y": -0.8065994, "z": 0.0866677, "w": 0.581364}
+          },
+          {
+            "position": {"x": 31.6940808, "y": 2.6798935, "z": -582.1019731},
+            "size": {"x": 0.77, "y": 0.53, "z": 0.04},
+            "color": {"x": 1, "y": 0.86, "z": 0.64},
+            "rotation": {"x": 0.0624666, "y": -0.8065994, "z": 0.0866677, "w": 0.581364}
+          }
+        ],
+        "spots": [
+          {
+            "name": "SPG downlight",
+            "position": {"x": 25.6705327, "y": 3.3688098, "z": -494.7881996},
+            "aim": {"x": 12, "y": 0, "z": -486},
+            "color": {"x": 1, "y": 0.74, "z": 0.48},
+            "range": 40,
+            "angle": 54,
+            "inner": 14,
+            "power": 2.8
+          },
+          {
+            "name": "SPG downlight",
+            "position": {"x": 31.6291888, "y": 2.6650224, "z": -582.1236037},
+            "aim": {"x": 20, "y": 0, "z": -586},
+            "color": {"x": 1, "y": 0.86, "z": 0.64},
+            "range": 40,
+            "angle": 54,
+            "inner": 14,
+            "power": 2.8
+          }
+        ]
+      }
+    },
+    {
+      "hull": "CarrierBase",
+      "useBay": true,
+      "guard": "ArrestingCable",
+      "rendererGuard": "RearElevator",
+      "hide": "CarrierLandingLights",
+      "position": {"x": 0, "y": 29.28, "z": 0},
+      "housing": 10,
+      "approach": {"x": 0.16, "y": -0.987, "z": 3},
+      "bay": {
+        "start": {"x": -10, "y": -6.12, "z": -180},
+        "minimum": {"x": -19, "y": -15.68, "z": -193},
+        "maximum": {"x": 28, "y": -5.68, "z": 105},
+        "white": {"x": 0.86, "y": 0.86, "z": 0.86},
+        "amber": {"x": 0.86, "y": 0.86, "z": 0.86},
+        "interiorMin": {"x": -18.2, "y": 14, "z": -221.5},
+        "interiorMax": {"x": 25.8, "y": 23.8, "z": 98.6},
+        "striping": {"x": 14.1, "y": 12.7, "z": 19.4, "w": 17},
+        "floorBounce": 0.15,
+        "spacingX": 13.5,
+        "spacingZ": 16,
+        "fadeX": 9,
+        "fadeZ": 10,
+        "range": 15,
+        "power": 3.05,
+        "angle": 124,
+        "inner": 52,
+        "columns": 3,
+        "rows": 18
+      },
+      "fixtures": {
+        "bulbs": [
+          {"position": {"x": -17.1005, "y": 0.074, "z": -198.77619}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 21.6253, "y": 0.074, "z": -193.0261832}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 1.5969, "y": 0.074, "z": -196.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -18.853, "y": 0.074, "z": -186.7874447}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 19.8889, "y": 0.074, "z": -181.0350474}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -0.0798, "y": 0.074, "z": -184.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -20.6049, "y": 0.074, "z": -174.7986253}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 18.1523, "y": 0.074, "z": -169.0439562}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -1.7564, "y": 0.074, "z": -172.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -22.3541, "y": 0.074, "z": -162.8082319}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 16.4076, "y": 0.074, "z": -157.0528947}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -3.4409, "y": 0.074, "z": -160.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -24.0998, "y": 0.074, "z": -150.8144978}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 14.6577, "y": 0.074, "z": -145.0597842}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -5.1444, "y": 0.074, "z": -148.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -25.849, "y": 0.074, "z": -138.8273859}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 12.9139, "y": 0.074, "z": -133.0718705}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -6.8068, "y": 0.074, "z": -136.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -27.5982, "y": 0.074, "z": -126.8412093}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 11.1714, "y": 0.074, "z": -121.0846991}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -8.4629, "y": 0.074, "z": -124.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -29.3478, "y": 0.074, "z": -114.8520484}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 9.4285, "y": 0.074, "z": -109.0945434}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -10.1395, "y": 0.074, "z": -112.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -31.0958, "y": 0.074, "z": -102.862635}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 7.704, "y": 0.074, "z": -97.1016407}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -11.8162, "y": 0.074, "z": -100.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -32.8436, "y": 0.074, "z": -90.8732068}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 5.9674, "y": 0.074, "z": -85.1105495}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -13.4928, "y": 0.074, "z": -88.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -34.5905, "y": 0.074, "z": -78.8836301}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 4.2307, "y": 0.074, "z": -73.1194583}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -15.1695, "y": 0.074, "z": -76.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -36.3338, "y": 0.074, "z": -66.8934446}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 2.491, "y": 0.074, "z": -61.1287383}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -16.8467, "y": 0.074, "z": -64.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -38.0826, "y": 0.074, "z": -54.9047736}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 0.7502, "y": 0.074, "z": -49.1388795}, "radius": 0.81, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": -18.5192, "y": 0.074, "z": -52.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -39.8344, "y": 0.074, "z": -42.9170232}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -0.9967, "y": 0.074, "z": -37.1504015}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -20.1885, "y": 0.074, "z": -40.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -41.5899, "y": 0.074, "z": -30.9287383}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -2.7438, "y": 0.074, "z": -25.1608694}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -21.8651, "y": 0.074, "z": -28.0}, "radius": 0.57, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -43.3454, "y": 0.074, "z": -18.9391319}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -4.4911, "y": 0.074, "z": -13.1700454}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -45.0947, "y": 0.074, "z": -6.9471053}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -6.2341, "y": 0.074, "z": -1.1770834}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -46.8449, "y": 0.074, "z": 5.0452332}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -7.975, "y": 0.074, "z": 10.8166359}, "radius": 0.81, "color": {"x": 1, "y": 0.36, "z": 0.024}},
+          {"position": {"x": -11.61792, "y": 0.074, "z": -210.2110929}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": -7.89504, "y": 0.074, "z": -209.6583197}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": -4.17216, "y": 0.074, "z": -209.1055464}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": -0.44928, "y": 0.074, "z": -208.5527732}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 3.2736, "y": 0.074, "z": -208.0}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 7.2918, "y": 0.074, "z": -207.4033777}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 11.31, "y": 0.074, "z": -206.8067553}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 15.3282, "y": 0.074, "z": -206.210133}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 19.3464, "y": 0.074, "z": -205.6135107}, "radius": 0.94, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": -36.9478, "y": 1.034, "z": -115.9804964}, "radius": 1.12, "color": {"x": 1, "y": 0.36, "z": 0.024}, "threshold": 2},
+          {"position": {"x": -35.6978, "y": 1.034, "z": -115.7948964}, "radius": 1.12, "color": {"x": 1, "y": 0.36, "z": 0.024}, "threshold": 2},
+          {"position": {"x": -34.4478, "y": 1.034, "z": -115.6092964}, "radius": 1.12, "color": {"x": 1, "y": 0.36, "z": 0.024}, "threshold": 2},
+          {"position": {"x": -33.1978, "y": 1.034, "z": -115.4236964}, "radius": 1.12, "color": {"x": 1, "y": 0.36, "z": 0.024}, "threshold": 2},
+          {"position": {"x": -31.9478, "y": 1.034, "z": -115.2380964}, "radius": 1.12, "color": {"x": 1, "y": 0.36, "z": 0.024}, "threshold": 2},
+          {"position": {"x": 5.2911, "y": 0.075, "z": -40}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": -40}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": -26}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": -26}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": -12}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": -12}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 2}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": 2}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 16}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": 16}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 30}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": 30}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 44}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": 44}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 58}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": 58}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 72}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.992, "y": 0.075, "z": 72}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 86}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 30.5169831, "y": 0.075, "z": 86}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 100}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 31.087732, "y": 0.075, "z": 100}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2911, "y": 0.075, "z": 114}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 31.658481, "y": 0.075, "z": 114}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2930297, "y": 0.075, "z": 128}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 31.1726335, "y": 0.075, "z": 128}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2964788, "y": 0.075, "z": 142}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 29.8548928, "y": 0.075, "z": 142}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.2999279, "y": 0.075, "z": 156}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 28.5371521, "y": 0.075, "z": 156}, "radius": 0.84, "color": {"x": 0.028, "y": 0.26, "z": 1}},
+          {"position": {"x": 5.303377, "y": 0.075, "z": 170}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 5.3068261, "y": 0.075, "z": 184}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 5.3102751, "y": 0.075, "z": 198}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 5.3137242, "y": 0.075, "z": 212}, "radius": 0.8, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -16.938487, "y": 0.12, "z": 172}, "radius": 0.96, "color": {"x": 1, "y": 0.023, "z": 0.006}},
+          {"position": {"x": 27.0311628, "y": 0.12, "z": 172}, "radius": 0.96, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": -15.7841085, "y": 0.12, "z": 186}, "radius": 0.96, "color": {"x": 1, "y": 0.023, "z": 0.006}},
+          {"position": {"x": 25.7134221, "y": 0.12, "z": 186}, "radius": 0.96, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": -14.6297301, "y": 0.12, "z": 200}, "radius": 0.96, "color": {"x": 1, "y": 0.023, "z": 0.006}},
+          {"position": {"x": 24.3956814, "y": 0.12, "z": 200}, "radius": 0.96, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": -13.4753516, "y": 0.12, "z": 214}, "radius": 0.96, "color": {"x": 1, "y": 0.023, "z": 0.006}},
+          {"position": {"x": 23.0779407, "y": 0.12, "z": 214}, "radius": 0.96, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 34.68, "y": 12.84, "z": -88}, "radius": 1.75, "color": {"x": 1, "y": 0.63, "z": 0.24}},
+          {"position": {"x": 33.69, "y": 12.84, "z": -64.5}, "radius": 1.75, "color": {"x": 0.38, "y": 0.72, "z": 1}},
+          {"position": {"x": 31.52, "y": 0.075, "z": 27.55}, "step": {"x": 0, "y": 0, "z": 38.7}, "count": 2, "radius": 0.48, "color": {"x": 0.72, "y": 0.61, "z": 0.4}},
+          {"position": {"x": 31.45, "y": 0.075, "z": -54.77}, "step": {"x": 0, "y": 0, "z": 39.46}, "count": 2, "radius": 0.48, "color": {"x": 0.72, "y": 0.61, "z": 0.4}},
+          {"position": {"x": 31.31, "y": 0.075, "z": -153.84}, "step": {"x": 0, "y": 0, "z": 38.74}, "count": 2, "radius": 0.48, "color": {"x": 0.72, "y": 0.61, "z": 0.4}},
+          {"anchor": "FrontElevator", "position": {"x": 0.9, "y": 0.05, "z": -11.55}, "step": {"x": 3.26, "y": 0, "z": 0}, "count": 5, "radius": 0.51, "color": {"x": 0.024, "y": 0.34, "z": 0.86}},
+          {"anchor": "FrontElevator", "position": {"x": 0.9, "y": 0.05, "z": 12.05}, "step": {"x": 3.26, "y": 0, "z": 0}, "count": 5, "radius": 0.51, "color": {"x": 0.024, "y": 0.34, "z": 0.86}},
+          {"anchor": "FrontElevator", "position": {"x": 17.2, "y": 0.05, "z": -11.55}, "step": {"x": 0, "y": 0, "z": 2.95}, "count": 9, "radius": 0.51, "color": {"x": 0.96, "y": 0.43, "z": 0.025}},
+          {"anchor": "MidElevator", "position": {"x": 0.9, "y": 0.05, "z": -11.78}, "step": {"x": 3.26, "y": 0, "z": 0}, "count": 5, "radius": 0.51, "color": {"x": 0.024, "y": 0.34, "z": 0.86}},
+          {"anchor": "MidElevator", "position": {"x": 0.9, "y": 0.05, "z": 12.22}, "step": {"x": 3.26, "y": 0, "z": 0}, "count": 5, "radius": 0.51, "color": {"x": 0.024, "y": 0.34, "z": 0.86}},
+          {"anchor": "MidElevator", "position": {"x": 17.2, "y": 0.05, "z": -11.78}, "step": {"x": 0, "y": 0, "z": 3}, "count": 9, "radius": 0.51, "color": {"x": 0.96, "y": 0.43, "z": 0.025}},
+          {"anchor": "RearElevator", "position": {"x": 0.9, "y": 1.717, "z": -11.55}, "step": {"x": 3.26, "y": 0, "z": 0}, "count": 5, "radius": 0.51, "color": {"x": 0.024, "y": 0.34, "z": 0.86}},
+          {"anchor": "RearElevator", "position": {"x": 0.9, "y": 1.717, "z": 12.05}, "step": {"x": 3.26, "y": 0, "z": 0}, "count": 5, "radius": 0.51, "color": {"x": 0.024, "y": 0.34, "z": 0.86}},
+          {"anchor": "RearElevator", "position": {"x": 17.2, "y": 1.717, "z": -11.55}, "step": {"x": 0, "y": 0, "z": 2.95}, "count": 9, "radius": 0.51, "color": {"x": 0.96, "y": 0.43, "z": 0.025}},
+          {"position": {"x": -14.2413802, "y": -3.0198, "z": -231.8925824}, "radius": 0.73, "color": {"x": 0.51, "y": 0.01173, "z": 0.00306}, "count": 9, "step": {"x": 5.31947, "y": 0.0, "z": 0.78985}}
+        ],
+        "boxes": [
+          {"position": {"x": 35.16, "y": 13.35, "z": -88}, "size": {"x": 1.52, "y": 0.21, "z": 1.02}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}},
+          {"position": {"x": 34.68, "y": 13.1, "z": -88}, "size": {"x": 0.55, "y": 0.35, "z": 0.92}, "color": {"x": 0.41, "y": 0.45, "z": 0.49}},
+          {"position": {"x": 34.17, "y": 13.35, "z": -64.5}, "size": {"x": 1.52, "y": 0.21, "z": 1.02}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}},
+          {"position": {"x": 33.69, "y": 13.1, "z": -64.5}, "size": {"x": 0.55, "y": 0.35, "z": 0.92}, "color": {"x": 0.41, "y": 0.45, "z": 0.49}},
+          {
+            "position": {"x": -34.4727662, "y": 1.034, "z": -115.4411396},
+            "size": {"x": 5.92, "y": 0.44, "z": 0.28},
+            "color": {"x": 0.21, "y": 0.25, "z": 0.3},
+            "rotation": {"x": -0.0, "y": -0.0736298, "z": -0.0, "w": 0.9972856}
+          },
+          {
+            "position": {"x": -35.7227662, "y": 0.514, "z": -115.6267396},
+            "size": {"x": 0.14, "y": 1.04, "z": 0.14},
+            "color": {"x": 0.41, "y": 0.45, "z": 0.49},
+            "rotation": {"x": -0.0, "y": -0.0736298, "z": -0.0, "w": 0.9972856}
+          },
+          {
+            "position": {"x": -33.2227662, "y": 0.514, "z": -115.2555396},
+            "size": {"x": 0.14, "y": 1.04, "z": 0.14},
+            "color": {"x": 0.41, "y": 0.45, "z": 0.49},
+            "rotation": {"x": -0.0, "y": -0.0736298, "z": -0.0, "w": 0.9972856}
+          },
+          {"position": {"x": -10.0, "y": -5.81, "z": -44}, "size": {"x": 0.84, "y": 0.2, "z": 280}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}},
+          {"position": {"x": 3.5, "y": -5.75, "z": -180}, "size": {"x": 42.6, "y": 0.13, "z": 0.36}, "color": {"x": 0.41, "y": 0.45, "z": 0.49}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": 3.5, "y": -5.88, "z": -180}, "size": {"x": 42.6, "y": 0.2, "z": 0.13}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": -17.89, "y": -10.45, "z": -100}, "size": {"x": 0.34, "y": 9.38, "z": 0.42}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}, "count": 13, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": -17.68, "y": -10.45, "z": -100}, "size": {"x": 0.1, "y": 9.38, "z": 0.72}, "color": {"x": 0.41, "y": 0.45, "z": 0.49}, "count": 13, "step": {"x": 0, "y": 0, "z": 16}},
+          {
+            "position": {"x": -16.73, "y": -6.84, "z": -100},
+            "size": {"x": 3.14, "y": 0.31, "z": 0.37},
+            "color": {"x": 0.41, "y": 0.45, "z": 0.49},
+            "rotation": {"x": 0.0, "y": 0.0, "z": 0.3338069, "w": 0.9426415},
+            "count": 13,
+            "step": {"x": 0, "y": 0, "z": 16}
+          },
+          {"position": {"x": -17.8, "y": -13.57, "z": -82.65}, "size": {"x": 0.52, "y": 1.74, "z": 1.24}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}, "count": 6, "step": {"x": 0, "y": 0, "z": 32}},
+          {"position": {"x": -17.52, "y": -13.57, "z": -82.65}, "size": {"x": 0.094, "y": 1.6, "z": 1.08}, "color": {"x": 0.61, "y": 0.15, "z": 0.09}, "count": 6, "step": {"x": 0, "y": 0, "z": 32}},
+          {"position": {"x": -17.46, "y": -13.06, "z": -82.65}, "size": {"x": 0.04, "y": 0.19, "z": 0.61}, "color": {"x": 0.41, "y": 0.45, "z": 0.49}, "count": 6, "step": {"x": 0, "y": 0, "z": 32}},
+          {"position": {"x": -17.44, "y": -13.65, "z": -82.3}, "size": {"x": 0.07, "y": 0.27, "z": 0.04}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}, "count": 6, "step": {"x": 0, "y": 0, "z": 32}},
+          {"position": {"x": -10.0, "y": -6.01, "z": -180}, "size": {"x": 3.8, "y": 0.21, "z": 0.84}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": -10.0, "y": -6.12, "z": -180.19}, "size": {"x": 3.45, "y": 0.054, "z": 0.22}, "color": {"x": 0.86, "y": 0.86, "z": 0.86}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": -10.0, "y": -6.12, "z": -179.81}, "size": {"x": 3.45, "y": 0.054, "z": 0.22}, "color": {"x": 0.86, "y": 0.86, "z": 0.86}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": 3.5, "y": -5.81, "z": -44}, "size": {"x": 0.84, "y": 0.2, "z": 280}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}},
+          {"position": {"x": 3.5, "y": -6.01, "z": -180}, "size": {"x": 3.8, "y": 0.21, "z": 0.84}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": 3.5, "y": -6.12, "z": -180.19}, "size": {"x": 3.45, "y": 0.054, "z": 0.22}, "color": {"x": 0.86, "y": 0.86, "z": 0.86}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": 3.5, "y": -6.12, "z": -179.81}, "size": {"x": 3.45, "y": 0.054, "z": 0.22}, "color": {"x": 0.86, "y": 0.86, "z": 0.86}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": 17.0, "y": -5.81, "z": -44}, "size": {"x": 0.84, "y": 0.2, "z": 280}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}},
+          {"position": {"x": 17.0, "y": -6.01, "z": -180}, "size": {"x": 3.8, "y": 0.21, "z": 0.84}, "color": {"x": 0.21, "y": 0.25, "z": 0.3}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": 17.0, "y": -6.12, "z": -180.19}, "size": {"x": 3.45, "y": 0.054, "z": 0.22}, "color": {"x": 0.86, "y": 0.86, "z": 0.86}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}},
+          {"position": {"x": 17.0, "y": -6.12, "z": -179.81}, "size": {"x": 3.45, "y": 0.054, "z": 0.22}, "color": {"x": 0.86, "y": 0.86, "z": 0.86}, "count": 18, "step": {"x": 0, "y": 0, "z": 16}}
+        ],
+        "spots": [
+          {
+            "name": "SPG downlight",
+            "position": {"x": 34.68, "y": 12.84, "z": -88},
+            "aim": {"x": 34.68, "y": 11.84, "z": -88},
+            "color": {"x": 1, "y": 0.63, "z": 0.24},
+            "range": 25,
+            "angle": 124,
+            "inner": 52,
+            "power": 2.4
+          },
+          {
+            "name": "SPG downlight",
+            "position": {"x": 33.69, "y": 12.84, "z": -64.5},
+            "aim": {"x": 33.69, "y": 11.84, "z": -64.5},
+            "color": {"x": 0.38, "y": 0.72, "z": 1},
+            "range": 25,
+            "angle": 124,
+            "inner": 52,
+            "power": 2.4
+          }
+        ]
+      }
+    },
+    {
+      "hull": "Destroyer Mesh/Destroyer",
+      "fixtures": {
+        "bulbs": [
+          {"position": {"x": 0, "y": 6.1, "z": 36}, "radius": 1.15, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 0, "y": 4.8, "z": -58}, "radius": 1.06, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -5, "y": 8.1, "z": 5}, "radius": 1.45, "color": {"x": 1, "y": 0.023, "z": 0.006}},
+          {"position": {"x": -5.2, "y": 4.65, "z": -34}, "radius": 0.65, "color": {"x": 1, "y": 0.63, "z": 0.24}, "count": 6, "step": {"x": 0, "y": 0, "z": 11}},
+          {"position": {"x": 5, "y": 8.1, "z": 5}, "radius": 1.45, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 5.2, "y": 4.65, "z": -34}, "radius": 0.65, "color": {"x": 1, "y": 0.63, "z": 0.24}, "count": 6, "step": {"x": 0, "y": 0, "z": 11}},
+          {"position": {"x": 0, "y": 14, "z": 4}, "radius": 1.75, "color": {"x": 1, "y": 0.63, "z": 0.24}},
+          {"position": {"x": 0, "y": 8, "z": -31}, "radius": 0.86, "color": {"x": 0.38, "y": 0.72, "z": 1}}
+        ],
+        "boxes": [],
+        "spots": [
+          {"name": "SPG downlight", "position": {"x": 0, "y": 14, "z": 4}, "aim": {"x": 0, "y": 13, "z": 4}, "color": {"x": 1, "y": 0.63, "z": 0.24}, "range": 19, "angle": 124, "inner": 52, "power": 2.4},
+          {"name": "SPG downlight", "position": {"x": 0, "y": 8, "z": -31}, "aim": {"x": 0, "y": 7, "z": -31}, "color": {"x": 0.38, "y": 0.72, "z": 1}, "range": 14, "angle": 124, "inner": 52, "power": 2.4}
+        ]
+      }
+    },
+    {
+      "hull": "DestroyerBase",
+      "fixtures": {
+        "bulbs": [
+          {"position": {"x": 0, "y": 6.3, "z": 60}, "radius": 1.15, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": 0, "y": 5.1, "z": -60}, "radius": 1.06, "color": {"x": 1, "y": 0.93, "z": 0.77}},
+          {"position": {"x": -6, "y": 7.4, "z": 13}, "radius": 1.45, "color": {"x": 1, "y": 0.023, "z": 0.006}},
+          {"position": {"x": -6.8, "y": 4.45, "z": -34}, "radius": 0.65, "color": {"x": 1, "y": 0.63, "z": 0.24}, "count": 6, "step": {"x": 0, "y": 0, "z": 11}},
+          {"position": {"x": 6, "y": 7.4, "z": 13}, "radius": 1.45, "color": {"x": 0.02, "y": 1, "z": 0.28}},
+          {"position": {"x": 6.8, "y": 4.45, "z": -34}, "radius": 0.65, "color": {"x": 1, "y": 0.63, "z": 0.24}, "count": 6, "step": {"x": 0, "y": 0, "z": 11}},
+          {"position": {"x": 0, "y": 12, "z": 12}, "radius": 1.75, "color": {"x": 1, "y": 0.63, "z": 0.24}},
+          {"position": {"x": 0, "y": 8, "z": -31}, "radius": 0.86, "color": {"x": 0.38, "y": 0.72, "z": 1}}
+        ],
+        "boxes": [],
+        "spots": [
+          {"name": "SPG downlight", "position": {"x": 0, "y": 12, "z": 12}, "aim": {"x": 0, "y": 11, "z": 12}, "color": {"x": 1, "y": 0.63, "z": 0.24}, "range": 19, "angle": 124, "inner": 52, "power": 2.4},
+          {"name": "SPG downlight", "position": {"x": 0, "y": 8, "z": -31}, "aim": {"x": 0, "y": 7, "z": -31}, "color": {"x": 0.38, "y": 0.72, "z": 1}, "range": 14, "angle": 124, "inner": 52, "power": 2.4}
+        ]
+      }
+    }
+  ]
+}

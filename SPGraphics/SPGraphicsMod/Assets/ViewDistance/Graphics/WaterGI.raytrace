@@ -1,0 +1,21 @@
+#pragma max_recursion_depth 1
+
+#include "Irradiance.hlsl"
+
+RWTexture2D<float4> _WTSeaOut;
+RWTexture2D<float2> _WTSeaHeight;
+float4 _SPGSeaCell; // first world cell (xy), shadow enabled (z)
+// Fixed sea-level receivers prevent small far-away objects from producing
+// a repeating dither across large stretches of smooth water.
+float4 _WTGrid; // lower left in acceleration-structure space, cell size, inverse width
+[shader("raygeneration")]
+void WTSea()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    float2 xz=_WTGrid.xy+(float2(id)+0.5)*_WTGrid.z;
+    float3 start=float3(xz.x,0.08,xz.y);
+    float shadow;
+    uint2 cell=asuint((int2)_SPGSeaCell.xy)+id;
+    _WTSeaOut[id]=Irradiance(cell,start,float3(0,1,0),(uint)_WTMap.z*6,true,0u,_SPGSeaCell.z>0,shadow);
+    _WTSeaHeight[id]=float2(0,shadow);
+}

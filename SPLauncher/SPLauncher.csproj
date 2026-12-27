@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>SPLauncher</AssemblyName>
+    <Version>0.3.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Launcher.ico</ApplicationIcon>
+    <DefineConstants Condition="'$(LauncherTests)' == 'true'">$(DefineConstants);LAUNCHER_TEST</DefineConstants>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Flight.jpg" />
+    <Resource Include="Assets\Launcher.ico" />
+    <EmbeddedResource Include="v2026.12.20.json" LogicalName="SPLauncher.v2026.12.20.json" />
+  </ItemGroup>
+</Project>

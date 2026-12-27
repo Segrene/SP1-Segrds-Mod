@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "game": "SimplePlanes",
+  "tag": "v2026.12.20",
+  "mods": [
+    {
+      "id": "WutheringWinds",
+      "version": "1.1",
+      "asset": "WutheringWinds.spmod",
+      "workshopId": "3858273899"
+    },
+    {
+      "id": "WutheringTides",
+      "version": "1.1",
+      "asset": "WutheringTides.spmod",
+      "workshopId": "3858274015"
+    },
+    {
+      "id": "AceCamera",
+      "version": "1.6",
+      "asset": "AceCamera.spmod",
+      "workshopId": "3856019838"
+    },
+    {
+      "id": "FlightHUD",
+      "version": "1.23",
+      "asset": "FlightHUD.spmod",
+      "workshopId": "3841894894"
+    },
+    {
+      "id": "RefModel",
+      "version": "3.5",
+      "asset": "RefModel.spmod",
+      "workshopId": "3841843951"
+    },
+    {
+      "id": "ViewDistance",
+      "version": "1.12",
+      "asset": "ViewDistance.spmod",
+      "workshopId": "3841350603"
+    }
+  ]
+}

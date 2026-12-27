@@ -1,0 +1,197 @@
+#pragma max_recursion_depth 1
+
+#include "Irradiance.hlsl"
+RWTexture2D<float4> _WTResult;
+int _SPGPhase, _SPGReconstruct;
+
+// Do not bake moving instances into the slow, world-locked lighting grid.
+WTHit WTTrace(float3 p, float3 v, float radius)
+{
+    return TraceScene(p,v,radius,1);
+}
+
+// Known geometry. A hit must run the triangle shader, a miss must run WTMiss.
+[shader("raygeneration")]
+void WTValidate()
+{
+    uint2 pixel = DispatchRaysIndex().xy;
+    WTHit hit = WTTrace(float3(pixel.x*4, 5, 0),float3(0,-1,0),10);
+    _WTResult[pixel] = float4(hit.distance,hit.normal);
+}
+
+RWTexture2D<float2> _WTSurface;
+float4 _WTCellOrigin;
+
+// World-space light cache. All intersections, including the first surface
+// and the sunlight visibility ray, use the actual triangle acceleration structure.
+[shader("raygeneration")]
+void WTIrradiance()
+{
+    uint2 id = DispatchRaysIndex().xy;
+    float2 uv = (float2(id) + 0.5) / DispatchRaysDimensions().xy;
+    float2 xz = (uv - 0.5) * _WTMap.x;
+    WTHit receiver = WTTrace(float3(xz.x,9200,xz.y),float3(0,-1,0),9200);
+    float h = receiver.distance > 0 ? 9200 - receiver.distance : 0;
+    float3 n = h > 0.01 && receiver.normal.y > 0.001 ? receiver.normal : float3(0,1,0);
+    float3 start = float3(xz.x,h,xz.y) + 0.25*n;
+    float3 tangent = normalize(cross(abs(n.z)<0.85 ? float3(0,0,1) : float3(1,0,0),n));
+    float3 bitangent = cross(n,tangent);
+    // Keep the sample rotation attached to the same world cell even
+    // after moving the atlas or rebasing the scene's floating origin.
+    precise float2 worldCell = float2(id) + _WTCellOrigin.xy;
+    float angle = 6.2831853 * frac(dot(worldCell,float2(0.75487767,0.5698403)));
+    float3 bounce = 0;
+    float occ = 0;
+    uint count = (uint)_WTMap.z;
+    for (uint i=0; i<count; i++)
+    {
+        float r2 = (i+0.5)/count;
+        float sn,cs;
+        sincos(angle+i*2.39996323,sn,cs);
+        float3 d = n*sqrt(1-r2)+(sn*tangent+cs*bitangent)*sqrt(r2);
+        WTHit contact = WTTrace(start,d,_WTMap.y);
+        if (contact.distance <= 0) continue;
+        float3 p = start + contact.distance*d;
+        float2 at = p.xz / _WTMap.x + 0.5;
+        if (p.y < 0 || any(at<0) || any(at>=1)) continue;
+        float weight = saturate(1-contact.distance/_WTMap.y);
+        // The existing overhead colour buffer provides lit diffuse radiance.
+        // Sample just inside the mesh to reduce leakage at a vertical cliff.
+        at -= contact.normal.xz * (0.65/_WTMap.w);
+        int2 pixel = clamp(int2(at*_WTMap.w),int2(0,0),int2(_WTMap.ww)-1);
+        float3 light;
+        if (SurfaceHit(contact)) light=DiffuseSource(contact,p);
+        else
+        {
+            light=_WTLight.Load(int3(pixel,0)).rgb;
+            if (_WTGamma != 0) light = pow(max(light,0),2.2);
+        }
+        bounce += light * weight;
+        occ += weight*weight;
+    }
+    float shadow = 0;
+    float incidence = smoothstep(0,0.48,dot(n,_WTLightDir));
+    if (incidence>0 && _WTLightDir.y>0.02)
+    {
+        WTHit sun = WTTrace(start,_WTLightDir,_WTMap.y);
+        if (sun.distance > 0) shadow = incidence * smoothstep(0,0.4,1-sun.distance/_WTMap.y);
+    }
+    if (receiver.distance>0 && SurfaceHit(receiver)) bounce*=Response(receiver);
+    _WTResult[id] = float4(bounce,occ)/count;
+    _WTSurface[id] = float2(h,shadow);
+}
+
+// Keep distinct UAV names for dispatches recorded in a single camera buffer.
+// Rebinding one slot can overwrite a preceding dispatch's output on D3D12.
+RWTexture2D<float4> _WTLiveOut;
+RWTexture2D<float4> _WTLiveSurface;
+// A 24-bit integer is represented exactly by a float. Preserve linear depth
+// and the sun visibility channel used by the existing water composite.
+float Guide(float3 value)
+{
+    uint3 q=(uint3)round(saturate(value)*255);
+    return float(q.x|(q.y<<8)|(q.z<<16));
+}
+// The linked Tides shader reads RG directly. Keep depth and shadow
+// unchanged. Only mobile guides trade a few colour bits for a stable key.
+float MaterialGuide(float3 value,uint key)
+{
+    if(key==0)return Guide(value);
+    uint3 q=(uint3)round(saturate(value)*float3(31,31,15));
+    return -float((key<<14)|q.x|(q.y<<5)|(q.z<<10));
+}
+float3 _WTX, _WTY, _WTZ;
+float4 _SPGLiveNear;
+
+// The lens clips in eye depth, but TraceInterval uses unit ray distances.
+// An unset lens retains the original entry distance for other providers.
+float LiveStart(float depth,float scale)
+{
+    return depth>0 ? depth*scale : 0.05;
+}
+
+void ShadeLive(uint2 id,WTHit primary,float3 eye,float3 view,float scale,uint phase,
+               out float4 light,out float4 surface)
+{
+    precise float3 start=eye+primary.distance*view;
+    float shadow;
+    // Allocate extra samples only where diffuse paint can reveal noise. A
+    // perfect metal still needs first-hit occlusion and sun visibility.
+    bool part=(primary.tint & (1u<<22))!=0;
+    float3 response=SurfaceHit(primary) ? Response(primary) : float3(1,1,1);
+    float peak=max(response.r,max(response.g,response.b));
+    uint samples=(uint)_WTMap.z;
+    if (part) samples*=peak>0.3 ? 4u : peak>0.05 ? 2u : 1u;
+    // The live filters read the visibility gradient even at zero final shadow strength.
+    // Untextured terrain has no per-hit response. Use the same neutral
+    // diffuse reflectance as a terrain hit, not a perfectly white receiver.
+    // A zoomed lens can keep a contact large as the camera backs away.
+    // Use the vertical footprint at the hit and cap the extension at 4x.
+    float footprint=primary.distance*clamp(2*length(_WTY),0.25,1);
+    // A moving deck and a fixed apron have the same geometric precision.
+    // Reprojection tags must not change the incident light on a surface.
+    float closeWeight=1-smoothstep(32,64,footprint);
+    float ground=smoothstep(0.35,0.8,primary.normal.y)*closeWeight;
+    float reflectance=primary.motionKey==0 && primary.tint==0 ? Albedo(0).r : 1;
+    float4 result=Irradiance(id,start,primary.normal,samples,peak>0,phase,true,shadow,ground,reflectance,closeWeight,true);
+    result.rgb*=response;
+    light=result;
+    precise float depth=primary.distance/scale;
+    surface=float4(depth,shadow,
+        Guide(primary.normal*0.5+0.5),MaterialGuide(sqrt(saturate(response)),primary.motionKey));
+}
+
+// Nearby rigid objects and terrain receive depth-tested lighting in view space.
+[shader("raygeneration")]
+void WTLive()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    float2 xy=(float2(id)+0.5)*2/DispatchRaysDimensions().xy-1;
+    precise float3 view=_WTZ+_WTX*xy.x+_WTY*xy.y;
+    float scale=length(view);
+    view/=scale;
+    float3 eye=_WTEye.xyz;
+    _WTLiveOut[id]=0;
+    _WTLiveSurface[id]=0;
+    float sea=view.y< -0.0001 && eye.y>0 ? -eye.y/view.y : 1e8;
+    float reach=max(0.1,min(950,sea));
+    float start=LiveStart(_SPGLiveNear.x,scale);
+    if(reach<=start)return;
+    WTHit primary=TraceInterval(eye,view,start,reach,3);
+    if (primary.distance<=0) return;
+    uint phase=primary.motionKey>512 && _SPGReconstruct==0 ? 0u : (uint)_SPGPhase;
+    float4 light,surface;
+    ShadeLive(id,primary,eye,view,scale,phase,light,surface);
+    _WTLiveOut[id]=light;
+    _WTLiveSurface[id]=surface;
+}
+
+// The plane is composed after RR. Keep the world ray sequence and its
+// jittered guides intact. Only light mobile receivers in the short lens.
+float4 _SPGPlaneZ;
+int _SPGPlanePhase;
+RWTexture2D<float4> _SPGPlaneOut, _SPGPlaneGuide;
+
+[shader("raygeneration")]
+void SPGPlaneLive()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    _SPGPlaneOut[id]=0;
+    _SPGPlaneGuide[id]=0;
+    float2 xy=(float2(id)+0.5)*2/DispatchRaysDimensions().xy-1;
+    precise float3 view=_SPGPlaneZ.xyz+_WTX*xy.x+_WTY*xy.y;
+    float scale=length(view);
+    view/=scale;
+    float3 eye=_WTEye.xyz;
+    float sea=view.y< -0.0001 && eye.y>0 ? -eye.y/view.y : 1e8;
+    float reach=min(min(_SPGPlaneZ.w*scale+0.001,950),sea);
+    float start=LiveStart(_SPGLiveNear.y,scale);
+    if(reach<=start)return;
+    WTHit primary=TraceInterval(eye,view,start,reach,3);
+    if(primary.distance<=0 || primary.motionKey==0)return;
+    uint phase=primary.motionKey>512 ? 0u : (uint)_SPGPlanePhase;
+    float4 light,surface;
+    ShadeLive(id,primary,eye,view,scale,phase,light,surface);
+    _SPGPlaneOut[id]=light;
+    _SPGPlaneGuide[id]=surface;
+}
