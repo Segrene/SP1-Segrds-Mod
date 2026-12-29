@@ -21,9 +21,9 @@ Each mod runs on its own. Install any combination, then press **F8** in flight t
 
 ## SPGraphics 1.2
 
-[![The tail fin, green stripe and red light reflected in the glossy wing of a jet above the coast.](docs/images/spgraphics-1.0-rt.png)](docs/images/spgraphics-1.0-rt.png)
+[![A high-gloss WASP skims the water in morning light, with the aircraft and the coastline reflected below.](docs/images/spgraphics-1.2-mirror-pass.png)](docs/images/spgraphics-1.2-mirror-pass.png)
 
-*From the SPGraphics 1.0 release. Captured in SimplePlanes 1 at 3840 × 2160 with polished paint and DX12 ray-traced reflections.*
+*Mirror Pass* — We gave the stock WASP a high-gloss paint finish and captured this shot with SPGraphics 1.2’s path-traced Photo mode at 3840 × 2160 and 256 samples per pixel. [View in 4K](https://segrene.github.io/SP1-Segrds-Mod/images/spgraphics-1.2-mirror-pass.png)
 
 **Start with Native output.** DX11 supports the standard lighting path. For optional DX12 FSR 3.1, the SPGraphics ZIP contains both DLLs and their notices. With the game closed, back up existing plug-ins and copy the two DLLs from `SimplePlanes_Data\Plugins\x86_64\` to the matching folder beside `SimplePlanes.exe`. A Workshop subscription installs the mod only. Check **F8 → SPGraphics → Output → World output** for the active method. Unity can run DLSS Super Resolution on supported systems with the FSR plug-in installed. The release excludes the Ray Reconstruction bridge.
 
