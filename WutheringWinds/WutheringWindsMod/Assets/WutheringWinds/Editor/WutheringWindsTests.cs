@@ -1,6 +1,6 @@
 // WutheringWindsTests.cs - Editor batch unit tests for WutheringWindsConfig, StormFieldSolver,
 // StormCellField, and StormAudioSynth.
-// Run via: unity run "WutheringWinds\WutheringWindsMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringWindsTests.RunAll
+// Run via -executeMethod WutheringWindsTests.RunAll in batch mode.
 // C# 7.3 / Unity 2022.3.9f1.
 using System;
 using System.Collections.Generic;
@@ -27,6 +27,7 @@ public static class WutheringWindsTests
         Run("AltitudeWindShearAndGroundSafety", TestAltitudeWindShearAndGroundSafety);
         Run("NoiseContinuityAndFloatingOriginInvariance", TestNoiseContinuityAndFloatingOriginInvariance);
         Run("StormCellImmersionAndConvectiveDrafts", TestStormCellImmersionAndConvectiveDrafts);
+        Run("CloudApproach", TestCloudApproach);
         Run("StormCellRecyclingAndFlashDecay", TestStormCellRecyclingAndFlashDecay);
         Run("CloudTurbulenceSurgeAndElectricHazard", TestCloudTurbulenceSurgeAndElectricHazard);
         Run("StrikeRateGroundProtectionAndDisabledZero", TestStrikeRateGroundProtectionAndDisabledZero);
@@ -44,6 +45,19 @@ public static class WutheringWindsTests
         Run("StockWeatherOverride", TestStockWeatherOverride);
         Run("StockWindOverride", TestStockWindOverride);
         Run("GpuSettings", TestGpuSettings);
+        Run("RegionalWeather", RegionalWeatherTests.RunAll);
+        Run("OptionalMistProvider", TestOptionalMistProvider);
+        Run("OptionalLightSettings", () =>
+        {
+            var cfg = WutheringWindsConfig.Parse("cloud_quality = 3");
+            Assert(cfg.MistShadows && cfg.LightMist && cfg.Rainbows && !cfg.RegionalWeather, "existing presets keep regional skies off");
+            cfg.MistShadows = false;
+            cfg.LightMist = false;
+            cfg.Rainbows = false;
+            cfg.RegionalWeather = true;
+            var next = WutheringWindsConfig.Parse(cfg.Serialize(WutheringWinds.Version));
+            Assert(!next.MistShadows && !next.LightMist && !next.Rainbows && next.RegionalWeather, "independent opt-outs persist");
+        });
         Run("WeatherAlerts", TestWeatherAlerts);
         Run("ViewExtinction", TestViewExtinction);
         Run("StormTower", TestStormTower);
@@ -66,6 +80,33 @@ public static class WutheringWindsTests
         {
             foreach (string f in failures) Debug.LogError("[WutheringWindsTests] FAIL: " + f);
             EditorApplication.Exit(1);
+        }
+    }
+
+    static void TestOptionalMistProvider()
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        using (var weather = new WeatherRenderer())
+        {
+            var type = typeof(WeatherRenderer);
+            var lamps = type.GetField("lamps", flags).GetValue(weather);
+            var active = type.GetProperty("MistLightingAvailable", flags);
+            var shadows = type.GetProperty("MistShadowsAvailable", flags);
+            var status = lamps.GetType().GetField("status", flags);
+            var copy = lamps.GetType().GetField("copy", flags);
+            Assert(!(bool)active.GetValue(weather), "No host in editor");
+            int bits = 1;
+            status.SetValue(lamps, (Func<int>)(() => bits));
+            Assert(!(bool)active.GetValue(weather), "Inactive pack disables mist lights");
+            bits = 5;
+            Assert((bool)active.GetValue(weather) && !(bool)shadows.GetValue(weather),
+                "Older content hosts retain scattering without traced shadows");
+            copy.SetValue(lamps, (Func<Light[], int>)(_ => 0));
+            status.SetValue(lamps, (Func<int>)(() => { throw new InvalidOperationException(); }));
+            Assert(!(bool)active.GetValue(weather) && copy.GetValue(lamps) == null &&
+                status.GetValue(lamps) == null, "Lost host releases optional callbacks");
+            Assert(!WutheringWinds.CaptureAtmosphereV1(null, null, null) &&
+                WutheringWinds.LensAtmosphereV1(null) == null, "Detached weather declines capture requests");
         }
     }
 
@@ -405,7 +446,29 @@ public static class WutheringWindsTests
         var saved = WutheringWindsConfig.Parse(old.Serialize(WutheringWinds.Version));
         Assert(saved.CloudQuality == 2 && !saved.RefractDrops && saved.CanopyRain, "graphics preferences survive preset and reload");
         Assert(WutheringWindsConfig.Parse("cloud_quality = -2").CloudQuality == 0, "classic lower bound");
-        Assert(WutheringWindsConfig.Parse("cloud_quality = 99").CloudQuality == 2, "high upper bound");
+        var ultra = WutheringWindsConfig.Parse("cloud_quality = 99\ncloud_shadows = 150\nsun_shafts = -1");
+        Assert(ultra.CloudQuality == 3 && ultra.CloudShadowStrength == 100f && ultra.SunShaftStrength == 0f, "Ultra bounds");
+        Assert(ultra.AsyncClouds, "legacy settings accept asynchronous projection when supported");
+        ultra.AsyncClouds=false;
+        Assert(ultra.MultiScatter && ultra.Aerial==100,"legacy Ultra enables optical effects");
+        ultra.MultiScatter=false;
+        ultra.Aerial=65;
+        ultra.CloudShadowStrength = 35f;
+        ultra.SunShaftStrength = 75f;
+        ultra.ApplyPreset(WutheringWindsConfig.PresetTempest);
+        saved = WutheringWindsConfig.Parse(ultra.Serialize(WutheringWinds.Version));
+        Assert(!saved.AsyncClouds, "async opt-out survives preset and reload");
+        Assert(!saved.MultiScatter && saved.Aerial==65 && WutheringWindsConfig.Parse("aerial_perspective=400").Aerial==150,
+            "cloud scattering and atmosphere save independently and clamp");
+        Assert(saved.CloudQuality == 3 && saved.CloudShadowStrength == 35f && saved.SunShaftStrength == 75f,
+            "Ultra lighting survives weather preset and reload");
+        Assert(WeatherRenderer.UpscaledCloudSize(2560,1440,3840,2160) == new Vector2Int(1707,960), "relative 4K Quality");
+        Assert(WeatherRenderer.UpscaledCloudSize(1920,1080,3840,2160) == new Vector2Int(1280,720), "relative 4K Performance");
+        Assert(!WutheringWindsConfig.Parse("scale_clouds = false").ScaleClouds, "fixed cloud size opt-out");
+        Assert(WeatherRenderer.CloudSize(3840,2160,3) == new Vector2Int(2560,1440), "4K Ultra");
+        Assert(WeatherRenderer.CloudSize(3840,2160,2) == new Vector2Int(1280,720), "unchanged 4K High");
+        Assert(WeatherRenderer.CloudSize(2227,1253,3) == new Vector2Int(2227,1253), "no oversampling at DLSS Balanced");
+        Assert(WeatherRenderer.CloudSize(1080,1920,3) == new Vector2Int(1080,1920), "portrait Ultra");
         var fallback = new WeatherRenderer();
         fallback.Initialize(null);
         Assert(!fallback.Supported && !fallback.CloudsActive && !fallback.GlassActive, "no material falls back cleanly");
@@ -1031,6 +1094,53 @@ public static class WutheringWindsTests
         field.EvaluatePoint(farPos, out imm, out draft, out charge, out idx, out dist);
         AssertNear(imm, 0f, 0.001f, "far zero immersion");
         AssertNear(draft, 0f, 0.001f, "far zero draft");
+    }
+
+    static void TestCloudApproach()
+    {
+        var cfg = WutheringWindsConfig.CreateDefault();
+        cfg.Clouds3DEnabled = true;
+        cfg.StormTower = false;
+        cfg.CloudRangeKm = 36;
+        Assert(WutheringWindsConfig.Parse(cfg.Serialize(WutheringWinds.Version)).CloudRangeKm == 36 &&
+            WutheringWindsConfig.Parse("cloud_range_km = 99").CloudRangeKm == 40, "cloud distance persistence and cap");
+        foreach (int count in new[]{4,6,14,24})
+        {
+            cfg.CloudCellCount = count;
+            var field = new StormCellField();
+            float pitch = StormCellField.TileSize(count);
+            var target = StormCellField.Tile(-19, 31, pitch, cfg);
+            Vector3 wind = new Vector3(-28,0,13);
+            bool seen = false;
+            var ids = new HashSet<int>();
+            for (int step=0;step<=640;step++)
+            {
+                // 500 m/s through 32 km of the same advecting cloud field.
+                Vector3 centre = target.AbsCenter + wind*(0.22f * step * 0.1f);
+                Vector3 player = centre - Vector3.forward * (32000-50*step);
+                field.SyncAndStep(player,Vector3.forward*500,wind,step==0 ? 0 : 0.1f,cfg);
+                Assert(field.Cells.Length==count,"fixed local simulation budget");
+                bool active = false;
+                ids.Clear();
+                foreach (var cell in field.Cells)
+                {
+                    Assert(ids.Add(cell.Seed),"unique local tile");
+                    if (cell.Seed != target.Seed) continue;
+                    active = true;
+                    Assert((centre-cell.AbsCenter).magnitude < 0.06f && cell.Radius==target.Radius,
+                        "distant tile promotes with its original pose and radius");
+                    if (!seen) Assert((centre-player).magnitude >= field.DetailEnd,"promotion precedes detail transition");
+                    seen = true;
+                }
+                if ((centre-player).magnitude < field.DetailEnd) Assert(active,"no hole at LOD hand-off");
+            }
+            Assert(seen,"predicted cloud enters simulation");
+            field.SyncAndStep(Vector3.zero,Vector3.right,wind,0,cfg);
+            field.SyncAndStep(target.AbsCenter+field.CloudTravel,Vector3.left,wind,0,cfg);
+            bool revisited = false;
+            foreach (var c in field.Cells) if (c.Seed==target.Seed) revisited = true;
+            Assert(revisited,"same tile after a teleport and heading reversal");
+        }
     }
 
     static void TestStormCellRecyclingAndFlashDecay()

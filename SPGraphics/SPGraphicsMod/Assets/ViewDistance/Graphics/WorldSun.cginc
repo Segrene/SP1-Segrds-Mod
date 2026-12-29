@@ -1,4 +1,4 @@
-// Shared with WorldWonders consumers. Copy _shared/WorldSun.cginc verbatim.
+// Shared solar visibility calculations for the lighting and weather shaders.
 // V1 is valid only inside the producing camera. Zero strength means no provider.
 #ifndef SP_WORLD_SUN_V1
 #define SP_WORLD_SUN_V1

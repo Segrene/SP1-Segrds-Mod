@@ -27,3 +27,58 @@ void LocalLight()
     float strength=incidence*saturate(1-dot(slope,slope))/(1+18*pow(hit.distance/origin.w,2));
     _LampAtlas[id]=float4(diffuse*strength,hit.distance);
 }
+
+// One slice per visible light. Spots use a perspective tile; points cover
+// the full sphere with a folded octahedron. Store linear distances in metres.
+float4 _MP0,_MP1,_MP2,_MP3,_MP4,_MP5;
+float4 _MD0,_MD1,_MD2,_MD3,_MD4,_MD5;
+[shader("raygeneration")]
+void MistVisibility()
+{
+    uint3 p=DispatchRaysIndex();
+    uint k=p.z, side=DispatchRaysDimensions().x;
+    float4 src=k==0?_MP0:k==1?_MP1:k==2?_MP2:k==3?_MP3:k==4?_MP4:_MP5;
+    float4 cone=k==0?_MD0:k==1?_MD1:k==2?_MD2:k==3?_MD3:k==4?_MD4:_MD5;
+    float2 uv=(p.xy+0.5)*(2.0/side)-1;
+    float3 ray;
+    if(cone.w>0)
+    {
+        float3 x=normalize(cross(abs(cone.y)<.99 ? float3(0,1,0) : float3(0,0,1),cone.xyz));
+        ray=cone.xyz+(uv.x*x+uv.y*cross(cone.xyz,x))*cone.w;
+    }
+    else
+    {
+        ray=float3(uv,1-abs(uv.x)-abs(uv.y));
+        ray.xy-=clamp(-ray.z,0,1)*(step(0,ray.xy)*2-1);
+    }
+    WTHit hit=TraceInterval(src.xyz,normalize(ray),min(0.42,src.w*0.02),src.w,3);
+    _LampAtlas[uint2(p.x,p.y+k*side)]=float4(0,0,0,hit.distance>0?hit.distance:src.w);
+}
+
+// The sea-light map uses only opaque masks. The shading pass checks
+// axial depth before it uses a coarse ray for a higher resolution pixel.
+float4 _SeaCamera,_SeaBasisX,_SeaBasisY,_SeaBasisZ,_SeaSun;
+[shader("raygeneration")]
+void SeaVisibility()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    _LampAtlas[id]=0;
+    float2 uv=(float2(id)+.5)*2/DispatchRaysDimensions().xy-1;
+    float3 d=_SeaBasisZ.xyz+uv.x*_SeaBasisX.xyz+uv.y*_SeaBasisY.xyz;
+    float scale=length(d);
+    if(_SeaBasisX.w>=_SeaBasisY.w || _SeaSun.y<=.04)return;
+    WTHit h=TraceInterval(_SeaCamera.xyz,d/scale,max(.002,_SeaBasisX.w*scale),_SeaBasisY.w*scale,3);
+    if(h.distance<=0)return;
+    float3 sun=_SeaSun.xyz;
+    float3 down=reflect(sun,float3(0,1,0));
+    float z=h.distance/scale;
+    float height=_SeaCamera.w+d.y*z;
+    float incident=saturate(dot(h.normal,down));
+    if(height<=.02 || height>=25 || h.normal.y>=0 || incident<=0)return;
+    float3 p=_SeaCamera.xyz+d*z;
+    float reach=height/sun.y;
+    float3 q=p+down*reach;
+    if(reach>.06 && TraceInterval(p+h.normal*.008,down,.012,reach-.015,3).distance>0)return;
+    if(TraceInterval(q,sun,.025,9000,3).distance>0)return;
+    _LampAtlas[id]=float4(h.normal,z);
+}

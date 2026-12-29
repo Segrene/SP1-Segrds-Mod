@@ -14,6 +14,7 @@ public struct StormCell
     public float UpdraftStrength;    // Core convective updraft (m/s)
     public float Charge;             // Intrinsic electrical activity 0.5..1.5
     public int Seed;                 // Deterministic visual puff seed
+    internal int Layer;              // Vertical tier of an ordinary weather tile
     public float Visibility;
     internal double WorldX, WorldZ; // Sub-metre advection even far from the world origin
     public bool Tower;
@@ -106,8 +107,6 @@ public static class StormNoise
 
 public class StormCellField
 {
-    public const float MinSpawnRadius = 900f;
-    public const float MaxSpawnRadius = 6200f;
     public const float RecycleRadius = 7400f;
     public const int TowerCells = 6;
     public const int MaxTowers = 3;
@@ -130,6 +129,96 @@ public class StormCellField
     public StormCell[] Cells { get { return cells; } }
     public bool IsInitialized { get { return initialized; } }
     Vector3 recycleCenter;
+    public Vector3 PlayerCenter { get { return recycleCenter; } }
+    public Vector3 CloudTravel { get { return new Vector3((float)(windX * 0.22),0,(float)(windZ * 0.22)); } }
+    public float DetailEnd { get; private set; }
+    readonly StormCell[] closest = new StormCell[24];
+    readonly float[] distances = new float[24];
+    double selectionX, selectionZ;
+
+    // One ordinary cell per jittered tile, in a coordinate system drifting
+    // with the wind. Simulation, LOD and lightning use the same seed.
+    public static float TileSize(int count)
+    {
+        return 5900f * Mathf.Sqrt(Mathf.PI / Mathf.Clamp(count,4,24));
+    }
+
+    public static StormCell Tile(int x, int z, float pitch, WutheringWindsConfig cfg)
+    {
+        int seed;
+        unchecked
+        {
+            seed = x * 73856093 + z * 19349663 + 0x4235943;
+            seed = (seed ^ (int)((uint)seed >> 16)) * 747796405 + 289133645;
+            seed ^= (int)((uint)seed >> 15);
+        }
+        double wx = (x + 0.5 + 0.33 * HashSigned(seed,91)) * pitch;
+        double wz = (z + 0.5 + 0.33 * HashSigned(seed,97)) * pitch;
+        // Stratify heights across neighbouring tiles so even a small group
+        // includes low, deep and elevated cells. Keep the tier on promotion.
+        int layer = ((x+2*z)%5+5)%5;
+        var c = MakeCell(new Vector3((float)wx,0,(float)wz),cfg,seed,layer);
+        c.Layer = layer;
+        c.WorldX = wx;
+        c.WorldZ = wz;
+        return c;
+    }
+
+    // Keep the physics budget fixed. Only renew the nearest set after moving
+    // 96 metres relative to the wind. Retain slots and active flashes on overlap.
+    void SelectLocal(int count, WutheringWindsConfig cfg, bool initial)
+    {
+        double px = recycleCenter.x - windX * 0.22, pz = recycleCenter.z - windZ * 0.22;
+        double dx = px-selectionX, dz = pz-selectionZ;
+        if (!initial && dx*dx+dz*dz < 96*96) return;
+        selectionX = px;
+        selectionZ = pz;
+        float pitch = TileSize(count);
+        int cx = (int)Math.Floor(px/pitch), cz = (int)Math.Floor(pz/pitch);
+        for (int i=0; i<count; i++) distances[i] = float.MaxValue;
+        for (int z=cz-4;z<=cz+4;z++)
+        for (int x=cx-4;x<=cx+4;x++)
+        {
+            var c = Tile(x,z,pitch,cfg);
+            dx = c.WorldX - px;
+            dz = c.WorldZ - pz;
+            float d = (float)(dx*dx+dz*dz);
+            int k = count-1;
+            if (d >= distances[k]) continue;
+            while (k>0 && d < distances[k-1])
+            {
+                distances[k] = distances[k-1];
+                closest[k] = closest[k-1];
+                k--;
+            }
+            distances[k] = d;
+            closest[k] = c;
+        }
+        int keep = 0, used = 0;
+        if (!initial)
+        {
+            for (int i=0;i<count;i++)
+            for (int j=0;j<count;j++)
+                if (cells[i].Seed == closest[j].Seed)
+                {
+                    keep |= 1 << i;
+                    used |= 1 << j;
+                    break;
+                }
+        }
+        int next = 0;
+        for (int i=0;i<count;i++)
+        {
+            if ((keep & (1<<i)) != 0) continue;
+            while ((used & (1<<next)) != 0) next++;
+            var c = closest[next++];
+            c.WorldX += windX * 0.22;
+            c.WorldZ += windZ * 0.22;
+            c.AbsCenter.x = (float)c.WorldX;
+            c.AbsCenter.z = (float)c.WorldZ;
+            cells[i] = c;
+        }
+    }
 
     // Both renderers fade around the aircraft that owns the field, even during fly-by views.
     public float Visibility(StormCell c)
@@ -175,7 +264,8 @@ public class StormCellField
         int wanted = Mathf.Clamp(cfg.CloudCellCount, 4, 24);
         int groups = cfg.StormTower ? Mathf.Clamp(cfg.TowerCount, 1, MaxTowers) : 0;
         int tower = groups > 0 ? wanted : -1;
-        if (!initialized || TowerIndex != tower || cells.Length != wanted + groups * TowerCells)
+        bool initialize = !initialized || TowerIndex != tower || cells.Length != wanted + groups * TowerCells;
+        if (initialize)
         {
             TowerIndex = tower;
             Initialize(absPlayerPos, playerVel, wanted, groups, cfg);
@@ -200,8 +290,9 @@ public class StormCellField
                 continue;
             }
 
+            if (initialize) continue;
             // Smoothly follow user altitude/radius slider changes
-            Dimensions(cfg, cells[i].Seed, i, out float targetBase, out float targetTop, out float targetRadius);
+            Dimensions(cfg, cells[i].Seed, cells[i].Layer, out float targetBase, out float targetTop, out float targetRadius);
             float blend = dt > 0f ? Mathf.Clamp01(dt * 1.5f) : 1f;
             cells[i].BaseAlt = Mathf.Lerp(cells[i].BaseAlt, targetBase, blend);
             cells[i].TopAlt = Mathf.Lerp(cells[i].TopAlt, targetTop, blend);
@@ -212,16 +303,17 @@ public class StormCellField
             if (cells[i].FlashGlow > 0f)
                 cells[i].FlashGlow = Mathf.Max(0f, cells[i].FlashGlow - dt * 4.5f);
 
-            // Recycle cells far behind/away from player
-            float dx = cells[i].AbsCenter.x - absPlayerPos.x;
-            float dz = cells[i].AbsCenter.z - absPlayerPos.z;
-            float distSq = dx * dx + dz * dz;
-            if (distSq > RecycleRadius * RecycleRadius)
-            {
-                cells[i] = SpawnCell(absPlayerPos, forwardDir, hasHeading, true, cfg, i);
-                cells[i].Visibility = 0f;
-            }
         }
+        SelectLocal(wanted,cfg,initialize);
+        // Shrink the transition in dense patches so that a cell has already
+        // reached full far-LOD weight before leaving the simulation budget.
+        float outer = 0;
+        for (int i=0;i<wanted;i++)
+        {
+            Vector3 d = cells[i].AbsCenter - absPlayerPos;
+            outer = Mathf.Max(outer,d.x*d.x+d.z*d.z);
+        }
+        DetailEnd = Mathf.Clamp(Mathf.Sqrt(outer)-240f,2600f,5700f);
         for (int group = 0; group < ActiveTowers; group++)
         {
             int first = TowerIndex + group * TowerCells;
@@ -307,51 +399,12 @@ public class StormCellField
         bool hasHeading = horizVel.sqrMagnitude > 25f;
         Vector3 forwardDir = hasHeading ? horizVel.normalized : Vector3.forward;
 
-        // Place cells in a stratified ring around the player so clouds are immediately visible ahead and around
-        for (int i = 0; i < count; i++)
-        {
-            float ringT = (i + 0.5f) / count;
-            float angle = ringT * Mathf.PI * 2f + NextRand01(ref nextSeed) * 0.45f;
-            // Put the first cell nicely downrange (1100-1800 m) for immediate dramatic Yinshi skyline
-            float radius = (i == 0)
-                ? Mathf.Lerp(1100f, 1800f, NextRand01(ref nextSeed))
-                : Mathf.Lerp(MinSpawnRadius, MaxSpawnRadius, Mathf.Sqrt(NextRand01(ref nextSeed)));
-            Vector3 offset;
-            if (i == 0 && hasHeading)
-            {
-                float spread = (NextRand01(ref nextSeed) - 0.5f) * 0.45f;
-                Vector3 dir = Quaternion.Euler(0f, spread * Mathf.Rad2Deg, 0f) * forwardDir;
-                offset = dir * radius;
-            }
-            else
-            {
-                offset = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
-            }
-            cells[i] = CreateCellAt(absPlayerPos + offset, cfg, i);
-        }
         for (int g = 0; g < groups; g++) SpawnTower(g, absPlayerPos, forwardDir, cfg, true);
         initialized = true;
     }
 
-    StormCell SpawnCell(Vector3 absPlayerPos, Vector3 forwardDir, bool hasHeading, bool biasAhead, WutheringWindsConfig cfg, int slot)
-    {
-        float dist = Mathf.Lerp(MaxSpawnRadius * 0.72f, MaxSpawnRadius * 1.05f, NextRand01(ref nextSeed));
-        float angle;
-        if (biasAhead && hasHeading)
-        {
-            float baseAng = Mathf.Atan2(forwardDir.z, forwardDir.x);
-            angle = baseAng + (NextRand01(ref nextSeed) - 0.5f) * Mathf.PI * 1.15f;
-        }
-        else
-        {
-            angle = NextRand01(ref nextSeed) * Mathf.PI * 2f;
-        }
-        Vector3 pos = absPlayerPos + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
-        return CreateCellAt(pos, cfg, slot);
-    }
-
     // Alternate low banks, vertically developed cells and elevated clusters.
-    // Keep the same tier across recycling so even small populations span the layer.
+    // The tile fixes the vertical tier even when the simulation slot changes.
     static void Dimensions(WutheringWindsConfig cfg, int seed, int slot, out float bottom, out float top, out float radius)
     {
         bottom = Mathf.Max(140f, cfg.CloudBaseAltM + HashSigned(seed, 11) * 160f);
@@ -377,7 +430,11 @@ public class StormCellField
     {
         int seed = nextSeed * 747796405 + 289133645;
         NextRand01(ref nextSeed);
+        return MakeCell(absHorizPos,cfg,seed,slot);
+    }
 
+    static StormCell MakeCell(Vector3 absHorizPos, WutheringWindsConfig cfg, int seed, int slot)
+    {
         Dimensions(cfg, seed, slot, out float baseAlt, out float topAlt, out float radius);
 
         var cell = new StormCell();
@@ -494,7 +551,9 @@ public class StormCellField
             if (cellCharge > electricCharge) electricCharge = cellCharge;
         }
 
-        convectiveDraftY += towerUp + towerDown * (1f - Mathf.Clamp01(towerUp / 13f));
+        // A promoted ordinary tile can overlap a mature storm. Its lift
+        // and downdraft belong to the same column, not a second tower.
+        convectiveDraftY = towerUp + (convectiveDraftY + towerDown) * (1f - Mathf.Clamp01(towerUp / 13f));
         immersion = Mathf.Clamp01(immersion);
         electricCharge = Mathf.Clamp01(electricCharge);
     }

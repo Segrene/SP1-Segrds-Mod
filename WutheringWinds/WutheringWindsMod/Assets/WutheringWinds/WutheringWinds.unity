@@ -152,8 +152,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 1430096057, guid: 0ae1b6aafcdc6bc46b35491a5c18721e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!114 &70019804
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -164,8 +164,9 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bb7214673220f6148ad372d2828d8aae, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
+  cloudProjection: {fileID: 7200000, guid: 0fd3b51e291316f41b680946529fdaa3, type: 3}
 --- !u!4 &70019805
 Transform:
   m_ObjectHideFlags: 0

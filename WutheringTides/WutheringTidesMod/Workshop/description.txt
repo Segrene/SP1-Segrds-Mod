@@ -1,23 +1,28 @@
-[h1]WutheringTides 1.1[/h1]
+[h1]WutheringTides 1.18[/h1]
 Take a floatplane through rolling swells or try a carrier landing on a moving deck. GPU-driven ocean waves, whitecaps and storm lighting bring the sea to life.
 
-[h2]1.1 - PC VR support[/h2]
-Waves, reflections, whitecaps and storm lighting now render in stereo. Adjust the sea state, buoyancy and ship motion on the VR kneeboard.
-
-On the shared VR tablet, select a mod from the list to open its settings. Use [b]LIST[/b] to return, [b]NIGHT[/b] to dim the tablet and [b]BRT + / -[/b] to fine-tune brightness. After hiding it in flight, press [b]B[/b] and select [b]MOD TABLET[/b].
+[b]Works on its own.[/b] Ultra waves, foam, buoyancy and desktop screen-space reflections all work without SPGraphics. This mod includes the F8 menu.
 
 [h2]Getting started[/h2]
-Enable the mod, restart SimplePlanes and open [b]WT[/b] in flight. Choose Glassy, Moderate, Rough, Gale or Tempest for a fixed sea state. Auto is the default.
+Enable one copy of WutheringTides, restart SimplePlanes and press [b]F8[/b] in flight. Select [b]WutheringTides[/b]. Auto is the default. Choose Glassy, Moderate, Rough, Gale or Tempest for a fixed sea state.
 
 [list]
-[*]Tune wave height and graphics quality, or adjust near-surface buoyancy and ship motion.
+[*]Adjust wave height, choppiness and graphics quality. Try [b]Ultra[/b] on desktop for screen-space reflections.
+[*]Tune near-surface buoyancy and ship motion under [b]Buoyancy[/b].
 [*]Stock ships follow the waves. Ship motion starts at half strength.
-[*]With [b]WutheringWinds[/b] installed, select Auto and enable [b]Link WutheringWinds weather[/b] to follow the wind and storm lighting.
 [/list]
 
-[b]Insert[/b] hides or restores the mod button and open window. F9 controls the stock interface separately. Settings are saved in WutheringTides/wutheringtides.cfg under the game's data folder.
+[h2]Optional lighting and weather[/h2]
+[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3864190617]SPGraphics[/url] supplies terrain lighting, advanced shadows and ray-traced water reflections. In flight, set [b]Quality[/b] to [b]Ultra[/b] and open [b]Lighting[/b] on desktop. Look for [b]Lighting provided by SPGraphics[/b]. Hardware rays require DX12 and a DXR-capable GPU. Tides keeps your lighting preferences when SPGraphics is unavailable.
 
-Works on its own. The storm clouds and rain in the preview come from WutheringWinds.
+With SPGraphics 1.2 and terrain lighting active, fly over sunlit shallows. Move [b]Caustics[/b] from 70% to zero and back to see the moving light patterns on the seabed and the sides of ships. For supported desktop DX12/DXR photos, use [b]Capture water (Tides Ultra)[/b] in SPGraphics to hold the waves still during the exposure.
+
+The storm clouds and rain in the preview come from [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899]WutheringWinds[/url]. Select [b]Auto[/b] and enable [b]Link WutheringWinds weather[/b] to follow the wind and storm lighting. Ultra clouds can reflect on the water even without SPGraphics.
+
+[h2]Controls and PC VR[/h2]
+[b]Insert[/b] hides or restores the shared desktop controls. In PC VR, adjust the stereo ocean, buoyancy and ship motion on the kneeboard. Press [b]B[/b] in flight and select [b]MOD TABLET[/b] to bring it back after hiding it.
+
+Settings are saved in WutheringTides/wutheringtides.cfg under the game's data folder.
 
 Source and feedback: https://github.com/Segrene/SP1-Segrds-Mod
 Unofficial mod. AI tools assisted with code and documentation.

@@ -9,6 +9,7 @@ public static class OceanMeshBuilder
     public static int GridResolutionForQuality(int quality)
     {
         if (quality <= WutheringTidesConfig.QualityFast) return 48;    // 2,401 verts / 4,608 tris
+        if (quality == WutheringTidesConfig.QualityUltra) return 160; // Stereo surface, no screen-space pass
         if (quality >= WutheringTidesConfig.QualityHigh) return 112;  // 12,769 verts / 25,088 tris
         return 76;                                                    // 5,929 verts / 11,552 tris
     }

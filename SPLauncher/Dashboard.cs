@@ -24,8 +24,8 @@ namespace SPLauncher
             string folder=Path.Combine(home,"Logs");
             Directory.CreateDirectory(folder);
             string name=DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff")+".log";
-            if(trial!=null && (mods.Count(BetaResults.Separate)!=1 || mods.Any(m=>m.Enabled && m.Id=="ViewDistance")))
-                throw new IOException("Enable one SPGraphics beta and disable ViewDistance first.");
+            if(trial!=null && (!BetaResults.Verified(mods) || mods.Any(m=>m.Enabled && m.Id=="ViewDistance")))
+                throw new IOException("Enable one supported SPGraphics package and disable ViewDistance first.");
             var info=trial==null ? Simulator.StartInfo(prefs.Game,prefs.Api,Path.Combine(folder,name)) :
                 BetaResults.Prepare(prefs.Game,Path.Combine(folder,name),trial);
             info.ArgumentList.Add("-spModUI");

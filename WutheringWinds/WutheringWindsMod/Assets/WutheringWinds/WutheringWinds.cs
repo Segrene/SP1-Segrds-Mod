@@ -10,7 +10,6 @@
 //     below mod menus depth -10), hiding automatically in F9 screenshot mode and game dialogs.
 //
 // UI / cfg:
-//   Shared ModUi.cs (Kit 1.10, internal SgModUi, Flat OnGUI + VR WorldSpace uGUI). Left-bar slot 7 (0 VD, 1 HUD, 6 AceCamera, 7 WW).
 //   Settings: %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\WutheringWinds\wutheringwinds.cfg (live reload 1 s).
 //   All UI text, cfg comments, and logs are English only. C# 7.3 / Unity 2022.3.9f1.
 using System;
@@ -25,7 +24,36 @@ using SgModUi;
 [DefaultExecutionOrder(300)]
 public class WutheringWinds : MonoBehaviour
 {
-    public const string Version = "1.1";
+    public const string Version = "1.13";
+
+    // Borrow for this camera/frame only. The owner releases it when the consumer stops.
+    public static void StereoWorldV1(Camera source,Camera left,Camera right)
+    {
+        if(instance && instance.isActiveAndEnabled)instance.weather.StereoWorld(source,left,right);
+    }
+
+    public static RenderTexture LensAtmosphereV1(Camera cam)
+    {
+        return instance && instance.isActiveAndEnabled ? instance.weather.Mask(cam) : null;
+    }
+
+    public static bool CaptureAtmosphereV1(Camera cam,RenderTexture range,RenderTexture target)
+    {
+        return instance && instance.isActiveAndEnabled && instance.weather.Capture(cam,range,target);
+    }
+
+    public static RenderTexture CloudMotionV1(Camera cam, Vector3[] travel)
+    {
+        return instance && instance.isActiveAndEnabled ? instance.weather.Motion(cam,travel) : null;
+    }
+
+    // The cloud pass knows the visible cloud depth, including transparent gaps.
+    // Keep ownership even at zero strength to respect a deliberate opt-out.
+    public static bool SuppliesAtmosphereV1(Camera cam)
+    {
+        return instance && instance.isActiveAndEnabled && instance.weather.OwnsAir(cam);
+    }
+    public ComputeShader cloudProjection;
     static readonly CultureInfo IC = CultureInfo.InvariantCulture;
     static WutheringWinds instance;
 
@@ -141,7 +169,7 @@ public class WutheringWinds : MonoBehaviour
 
     // ---------------- UI (SgModUi Kit 1.7, Slot 7) ----------------
     readonly ModWindow win = new ModWindow(0x57574E44, "WutheringWinds " + Version) { Width = 360f };
-    readonly ScreenButton btn = new ScreenButton(7, "WutheringWinds");            // 0 VD, 1 HUD, 6 AceCamera, 7 WutheringWinds
+    readonly ScreenButton btn = new ScreenButton(7, "WutheringWinds");
     readonly Toast toast = new Toast("WutheringWinds", 7);
     readonly NguiBlocker blocker = new NguiBlocker("WutheringWinds", 2);
     Rect menuOpenRect, buttonRect;
@@ -186,7 +214,8 @@ public class WutheringWinds : MonoBehaviour
         if (Cfg.ReadVersion(cfgPath, "WutheringWinds") != Version) SaveConfig();
 
         var resources = GetComponent<MeshRenderer>();
-        weather.Initialize(resources != null ? resources.sharedMaterial : null);
+        weather.Initialize(resources != null ? resources.sharedMaterial : null, cloudProjection);
+        Debug.Log("[WW async] asset="+(cloudProjection!=null)+" device="+SystemInfo.graphicsDeviceType+" available="+weather.AsyncAvailable);
         Debug.Log("[WutheringWinds] GPU weather available: " + weather.Supported);
         if (cfg.Enabled && (cfg.CloudQuality == 0 || !weather.Supported)) visuals.PrepareClouds();
         bridge.Resolve();
@@ -194,6 +223,10 @@ public class WutheringWinds : MonoBehaviour
         SubscribeEvents();
         RefreshButtonLabel();
         Show("loaded (" + WutheringWindsConfig.PresetNames[cfg.Preset] + ", slot 7)");
+        win.Register(this,"WutheringWinds","WutheringWinds",Version,DrawMenuWindow,
+            ()=>cfg.Enabled? WutheringWindsConfig.PresetNames[cfg.Preset]+" / "+cfg.WindSpeedKts.ToString("0")+" kt":"Weather off",
+            "Toggle weather",()=>{cfg.Enabled=!cfg.Enabled;RefreshButtonLabel();MarkDirty();},
+            "storm clouds rain wind lightning weather turbulence",on=>{if(!on)presetOpen=false;});
     }
 
     void OnEnable()
@@ -415,6 +448,21 @@ public class WutheringWinds : MonoBehaviour
 
     // ------------------------------------------------------------------ FixedUpdate (physics & wind)
 
+    Vector3 TrackOrigin()
+    {
+        // Loading a location or moving a paused camera can rebase the world
+        // without a physics tick. Apply each shift to local effects only once.
+        Vector3 origin = bridge.GetFloatingOriginOffset();
+        if (hasOriginOffset)
+        {
+            Vector3 delta = origin - lastOriginOffset;
+            if (delta.sqrMagnitude > 0.01f) visuals.OnFloatingOriginShift(delta);
+        }
+        lastOriginOffset = origin;
+        hasOriginOffset = true;
+        return origin;
+    }
+
     void FixedUpdate()
     {
         if (!InFlight || !cfg.Enabled || Time.timeScale <= 0f) return;
@@ -424,15 +472,7 @@ public class WutheringWinds : MonoBehaviour
         aiWeather.Clear();
         simTime += dt;
 
-        // Track FloatingOrigin shifts seamlessly
-        Vector3 originOffset = bridge.GetFloatingOriginOffset();
-        if (hasOriginOffset)
-        {
-            Vector3 delta = originOffset - lastOriginOffset;
-            if (delta.sqrMagnitude > 0.01f) visuals.OnFloatingOriginShift(delta);
-        }
-        lastOriginOffset = originOffset;
-        hasOriginOffset = true;
+        Vector3 originOffset = TrackOrigin();
 
         var playerAc = bridge.GetPlayerAircraft();
         Transform cockpitTr;
@@ -582,6 +622,7 @@ public class WutheringWinds : MonoBehaviour
 
         Camera cam = bridge.GetMainCamera(out lastIsCockpit);
 
+        Vector3 originOffset = TrackOrigin();
         // Decay flashes, HUD static glitch, control upset, and camera shake
         if (dt > 0f)
         {
@@ -604,7 +645,6 @@ public class WutheringWinds : MonoBehaviour
             StepThunderQueue();
         }
 
-        Vector3 originOffset = hasOriginOffset ? lastOriginOffset : bridge.GetFloatingOriginOffset();
         Vector3 eye = cam != null ? cam.transform.position + originOffset : Vector3.zero;
         viewDarkness = StormFieldSolver.ViewExtinction(eye, cellField, cfg, out viewImmersion, out viewAbove);
         rainCoverage = cfg.LocalShowers ? (cfg.Clouds3DEnabled ? cellField.ShowerCoverage(eye) : 0f) : 1f;
@@ -629,10 +669,10 @@ public class WutheringWinds : MonoBehaviour
             skyAppliedThisFlight = false;
         }
 
-        Light skyLight = bridge.GetSkyDirectionalLight();
+        Light skyLight = bridge.GetSkyDirectionalLight(out float directSun);
         float wet = rainCoverage * (1f - viewAbove) * cfg.Intensity * cfg.RainIntensity * 0.0001f;
         weather.Sync(cam, cfg, cellField, originOffset, skyLight, skyFlash, hasPlayerAc && lastIsCockpit,
-            wet, lastAirVelocity, dt, viewDarkness);
+            wet, lastAirVelocity, dt, viewDarkness, directSun);
         visuals.UpdateClouds(cellField, originOffset, cam, skyLight, viewAbove, skyFlash, cfg, weather.CloudsActive);
         // The stock fly-by camera can teleport in LateUpdate. Populate once, after that cut.
         pendingRainView = cam;
@@ -1296,7 +1336,7 @@ public class WutheringWinds : MonoBehaviour
             Vector3 eye = cam.transform.position + rainOrigin;
             float immersion, above;
             StormFieldSolver.ViewExtinction(eye, cellField, cfg, out immersion, out above);
-            float coverage = cfg.LocalShowers ? cellField.ShowerCoverage(eye) : 1f;
+            float coverage = cfg.LocalShowers ? (cfg.Clouds3DEnabled ? cellField.ShowerCoverage(eye) : 0f) : 1f;
             visuals.UpdateRain(cam, rainOrigin, lastSample.TotalWind, immersion, coverage * (1f - above), cfg, rainStep);
         }
     }
@@ -1453,7 +1493,7 @@ public class WutheringWinds : MonoBehaviour
             TogglePresets();
             Event.current.Use();
         }
-        if (presetOpen && Event.current.type == EventType.MouseDown && !menuOpenRect.Contains(Event.current.mousePosition))
+        if (!win.Docked && presetOpen && Event.current.type == EventType.MouseDown && !menuOpenRect.Contains(Event.current.mousePosition))
             TogglePresets();
         if (Event.current.type == EventType.Layout)
         {
@@ -1498,7 +1538,7 @@ public class WutheringWinds : MonoBehaviour
             TogglePresets();
         if (!layoutPresetOpen) return preset;
 
-        Ui.BeginScroll(ref presetScroll, presetHeight);
+        Ui.BeginScroll(ref presetScroll, ModUi2.Drawing && !Ui.VrMode ? Mathf.Min(224f, presetHeight) : presetHeight);
         for (int i = 0; i < names.Length; i++)
         {
             string label = (i == preset ? " > " : "    ") + names[i] + "   /   " + WutheringWindsConfig.PresetDescriptions[i];
@@ -1511,6 +1551,9 @@ public class WutheringWinds : MonoBehaviour
         Ui.EndScroll();
         return preset;
     }
+
+    static readonly string[] DesktopPages = { "Wind", "Clouds & rain", "Lightning", "Sound & shake", "Tools" };
+    int desktopPage;
 
     void DrawMenuWindow(int id)
     {
@@ -1560,7 +1603,10 @@ public class WutheringWinds : MonoBehaviour
         win.BeginBody();
 
         // Section 1: Wind & Turbulence
-        if (Ui.Fold(ref foldWind, "Wind & Turbulence"))
+        bool pages = ModUi2.Drawing && !Ui.VrMode;
+        if (pages) Ui.Tabs(ref desktopPage, DesktopPages);
+
+        if (pages ? desktopPage == 0 : Ui.Fold(ref foldWind, "Wind & Turbulence"))
         {
             ch |= Ui.Range("Wind spd", ref cfg.WindSpeedKts, 0f, 100f, 1f, cfg.WindSpeedKts.ToString("0", IC) + " kt");
             ch |= Ui.Range("Heading", ref cfg.WindHeadingDeg, 0f, 355f, 5f, cfg.WindHeadingDeg.ToString("000", IC) + " deg");
@@ -1573,12 +1619,50 @@ public class WutheringWinds : MonoBehaviour
         }
 
         // Section 2: 3D Storm Clouds & Rain
-        if (Ui.Fold(ref foldClouds, "3D Clouds & Rain"))
+        if (pages ? desktopPage == 1 : Ui.Fold(ref foldClouds, "3D Clouds & Rain"))
         {
             ch |= Ui.Choice("Clouds", ref cfg.CloudQuality, WutheringWindsConfig.CloudModes);
             if (cfg.CloudQuality > 0 && !weather.Supported) Ui.Label("GPU unavailable · using Classic");
+            else if (cfg.CloudQuality == WutheringWindsConfig.Ultra)
+            {
+                if (!weather.UltraSupported || (bridge.IsXrActive && !weather.CanCompute)) Ui.Label("Ultra unavailable · using GPU High");
+                else
+                {
+                    if (bridge.IsXrActive) Ui.Label("VR Ultra · stereo clouds and shared sunlight");
+                    if (!cfg.Clouds3DEnabled && (!cfg.CloudDeckEnabled || cfg.CloudDeckDensity <= 0.5f))
+                        Ui.Label("Enable 3D clouds or the cloud deck for sunlight effects.");
+                    ch |= Ui.Toggle(ref cfg.ScaleClouds, "Scale clouds with upscaler");
+                    ch |= Ui.Toggle(ref cfg.MultiScatter, "Multiple cloud scattering");
+                    ch |= Ui.Toggle(ref cfg.Rainbows, "Rainbows in sunlit showers");
+                    if (!bridge.IsXrActive)
+                    {
+                        if (!weather.MistLightingAvailable)
+                            Ui.Label("Mist lights require an active SPGraphics pack.");
+                        else
+                        {
+                            ch |= Ui.Toggle(ref cfg.LightMist, "SPGraphics lights in rain and mist");
+                            if (cfg.LightMist)
+                            {
+                                if (weather.MistShadowsAvailable)
+                                    ch |= Ui.Toggle(ref cfg.MistShadows, "Shadows in mist (requires active DXR)");
+                                else Ui.Label("Mist shadows require SPGraphics 1.2 and active DXR.");
+                                if (weather.MistLights > 0) Ui.Label("Lights in mist / " + weather.MistLights);
+                            }
+                        }
+                    }
+                    ch |= Ui.Toggle(ref cfg.RegionalWeather, "WorldWonders skies (experimental)");
+                    ch |= Ui.Range("Aerial perspective", ref cfg.Aerial, 0f, 150f, 5f, cfg.Aerial.ToString("0", IC) + "%");
+                    ch |= Ui.Toggle(ref cfg.AsyncClouds, "Async cloud lighting (DX12)");
+                    if (cfg.AsyncClouds) Ui.Label(weather.AsyncActive ? "Async compute active" :
+                        weather.AsyncAvailable ? "Async compute idle" : bridge.IsXrActive ? "Serial compute" : "Raster lighting active");
+                    ch |= Ui.Range("Cloud shadows", ref cfg.CloudShadowStrength, 0f, 100f, 5f, cfg.CloudShadowStrength.ToString("0", IC) + "%");
+                    ch |= Ui.Range("Sun shafts", ref cfg.SunShaftStrength, 0f, 100f, 5f, cfg.SunShaftStrength.ToString("0", IC) + "%");
+                }
+            }
             ch |= Ui.Toggle(ref cfg.Clouds3DEnabled, "3D fly-through storm clouds");
             ch |= Ui.Toggle(ref cfg.DistantClouds, "Distant clouds (LOD)");
+            if (cfg.DistantClouds && cfg.CloudQuality > 0)
+                ch |= Ui.Range("Cloud range", ref cfg.CloudRangeKm, 16f, 40f, 2f, cfg.CloudRangeKm.ToString("0", IC) + " km");
             ch |= Ui.Toggle(ref cfg.StormTower, "Giant thunderstorms");
             if (cfg.StormTower)
             {
@@ -1618,7 +1702,7 @@ public class WutheringWinds : MonoBehaviour
         }
 
         // Section 3: Lightning (Skies Unknown)
-        if (Ui.Fold(ref foldLightning, "Lightning Strikes"))
+        if (pages ? desktopPage == 2 : Ui.Fold(ref foldLightning, "Lightning Strikes"))
         {
             ch |= Ui.Toggle(ref cfg.LightningEnabled, "Lightning bolts & thunder");
             ch |= Ui.Range("Sky rate", ref cfg.AmbientStrikeRate, 0f, 300f, 10f, cfg.AmbientStrikeRate.ToString("0", IC) + "%");
@@ -1655,7 +1739,7 @@ public class WutheringWinds : MonoBehaviour
         }
 
         // Section 4: Audio & Camera Shake
-        if (Ui.Fold(ref foldAudio, Ui.VrMode ? "Audio" : "Audio & Camera Shake"))
+        if (pages ? desktopPage == 3 : Ui.Fold(ref foldAudio, Ui.VrMode ? "Audio" : "Audio & Camera Shake"))
         {
             ch |= Ui.Toggle(ref cfg.AudioEnabled, "Procedural storm audio");
             ch |= Ui.Range("Master", ref cfg.MasterVolume, 0f, 100f, 5f, cfg.MasterVolume.ToString("0", IC) + "%");
@@ -1665,12 +1749,12 @@ public class WutheringWinds : MonoBehaviour
         }
 
         // Section 5: Advanced
-        if (Ui.Fold(ref foldAdvanced, "Advanced"))
+        if (pages ? desktopPage == 4 : Ui.Fold(ref foldAdvanced, "Advanced"))
         {
             if (!Ui.VrMode) ch |= Ui.ScaleRow(ref cfg.UiScale);
-            ch |= Ui.Toggle(ref cfg.ShowButton, Ui.VrMode ? "Show WW in the tablet mod list" : "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
+            if (!ModUi2.Drawing) ch |= Ui.Toggle(ref cfg.ShowButton, Ui.VrMode ? "Show WW in the tablet mod list" : "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
             Ui.BeginRow();
-            if (!Ui.VrMode && Ui.Button("Reset button pos"))
+            if (!Ui.VrMode && !ModUi2.Drawing && Ui.Button("Reset button pos"))
             {
                 btn.ResetPosition();
                 cfg.ButtonPos = btn.Pos;
@@ -1679,7 +1763,7 @@ public class WutheringWinds : MonoBehaviour
             }
             if (Ui.Button("Dump info")) DumpDiagnostics();
             Ui.EndRow();
-            Ui.Label("Button key: " + Keys.Label(cfg.KeyButton) + " | Menu: " + Keys.Label(cfg.KeyMenu));
+            Ui.Label((ModUi2.Drawing ? "" : "Button key: " + Keys.Label(cfg.KeyButton) + " | ") + "Menu: " + Keys.Label(cfg.KeyMenu));
             Ui.Label("Toggle: " + Keys.Label(cfg.KeyToggle) + " | Strike: " + Keys.Label(cfg.KeyStrikeNow));
             if (bridge.MissingSummary != "none")
                 Ui.Label("Missing SP hooks: " + bridge.MissingSummary);
@@ -1771,6 +1855,11 @@ public class WutheringWinds : MonoBehaviour
             string dumpPath = Path.Combine(dir, "wutheringwinds_dump.txt");
             var sb = new StringBuilder(1024);
             sb.AppendLine("WutheringWinds " + Version + " diagnostic dump");
+            sb.AppendLine("SPGraphics lights in mist: " + weather.MistLights);
+            sb.AppendLine("Cloud setting: " + WutheringWindsConfig.CloudModes[cfg.CloudQuality] +
+                ", volume: " + weather.VolumeSize + ", projected sunlight: " + weather.SunlightActive);
+            sb.AppendLine("Async cloud lighting: " + weather.AsyncActive + ", available: " + weather.AsyncAvailable +
+                ", compute submissions: " + weather.ProjectionCount);
             sb.AppendLine("Time UTC: " + DateTime.UtcNow.ToString("o", IC));
             sb.AppendLine("InFlight: " + InFlight + ", InDesigner: " + GameUi.InDesigner + ", Preset: " + WutheringWindsConfig.PresetNames[cfg.Preset] + ", Enabled: " + cfg.Enabled);
             sb.AppendLine("Missing SP hooks: " + bridge.MissingSummary);

@@ -31,6 +31,15 @@ internal sealed class StockSites
         internal List<Vector3> stripVertices;
     }
     readonly List<Site> all=new List<Site>();
+    internal void CollectLights(List<Light> dst)
+    {
+        foreach(var s in all)
+        {
+            if(!s.host)continue;
+            dst.AddRange(s.lights);
+            if(s.bay!=null)dst.AddRange(s.bay);
+        }
+    }
     readonly HashSet<Transform> seen=new HashSet<Transform>();
     readonly SiteSpotShadows shadows=new SiteSpotShadows();
     SPGraphics owner;

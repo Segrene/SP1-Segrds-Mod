@@ -8,6 +8,7 @@ Shader "Hidden/SPGraphics/SurfaceReflections"
         #include "UnityCG.cginc"
         UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
         float4 _SPGFull, _SPGGrid;
+        float _SPGUnified;
 
         // Choose exactly the same input pixel as the ray-generation shader.
         int2 InputPixel(int2 id)
@@ -102,7 +103,7 @@ Shader "Hidden/SPGraphics/SurfaceReflections"
             light/=weight;
             // A deterministic footprint on the same receiver broadens the
             // reflected image. Keep sharp paint and silhouettes unfiltered.
-            float radius=min(6,guide.w*guide.w*_SPGGrid.y/20);
+            float radius=_SPGUnified>0 ? 0 : min(6,guide.w*guide.w*_SPGGrid.y/20);
             UNITY_BRANCH if(radius>0.35)
             {
                 float3 normal=DecodeNormal(guide.xy);

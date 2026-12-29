@@ -92,12 +92,23 @@ internal sealed partial class DxrTerrain
     // Use remaining mobile and triangle capacity for complete pairs only.
     void SelectGeometry()
     {
-        int accepted=0,solid=landInstances,mobile=0,total=Triangles;
+        int accepted=0,solid=landInstances,mobile=0,total=Triangles,skinVertices=0,skinCount=0;
         for(int i=0;i<candidates.Count;i++)
         {
             var c=candidates[i];
             if(c.mobile ? mobile>=MaxMovingInstances : solid>=MaxInstances)continue;
             if(total+c.triangles>MaxTriangles)continue;
+            if(c.source is SkinnedMeshRenderer skin)
+            {
+                if(skinCount>=MaxSkins || c.mesh.vertexCount>MaxSkinVertices-skinVertices)continue;
+                // Failed bakes cost CPU time and temporary mesh storage too.
+                skinCount++;
+                skinVertices+=c.mesh.vertexCount;
+                var pose=SelectSkin(skin);
+                if(pose==null || TriangleCount(pose.mesh,c.opaqueMask)!=c.triangles)continue;
+                c.skin=pose;
+                c.mesh=pose.mesh;
+            }
             candidates[accepted++]=c;
             total+=c.triangles;
             if(c.mobile)mobile++;else solid++;

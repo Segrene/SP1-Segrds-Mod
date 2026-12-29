@@ -4,12 +4,11 @@
 //
 // Performance architecture:
 //   - Disables vanilla TasharenWater Renderer(s) to eliminate its costly 1024x1024 planar reflection pass.
-//   - Renders the entire ocean to the horizon in 1 single draw call with a static concentric GPU mesh.
+//   - One concentric ocean mesh. Ultra draws it again to reflect the finished world.
 //   - Double-precision local phase tracking eliminates FloatingOrigin jitter at arbitrary world distances.
 //   - Near-surface wave buoyancy early-outs in O(1) above sea level (0 CPU cost during flight).
 //
 // UI / cfg:
-//   Shared ModUi.cs (Kit 1.10, internal SgModUi, Flat OnGUI + VR WorldSpace uGUI). Left-bar slot 8 (0 VD, 1 HUD, 6 AceCamera, 7 WW, 8 WT).
 //   Settings: %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\WutheringTides\wutheringtides.cfg (live reload 1 s).
 //   All UI text, cfg comments, and logs are English only. C# 7.3 / Unity 2022.3.9f1.
 using System;
@@ -22,7 +21,8 @@ using SgModUi;
 [DefaultExecutionOrder(350)]
 public class WutheringTides : MonoBehaviour
 {
-    public const string Version = "1.1";
+    public const string Version = "1.18";
+    public static bool SupportsGraphicsV1 { get { return true; } }
     static readonly CultureInfo IC = CultureInfo.InvariantCulture;
     static WutheringTides instance;
 
@@ -55,13 +55,14 @@ public class WutheringTides : MonoBehaviour
 
     // ---------------- UI (SgModUi Kit 1.7, Slot 8) ----------------
     readonly ModWindow win = new ModWindow(0x57544944, "WutheringTides " + Version) { Width = 350f };
-    readonly ScreenButton btn = new ScreenButton(8, "WutheringTides"); // 0 VD, 1 HUD, 6 AceCamera, 7 WW, 8 WT
+    readonly ScreenButton btn = new ScreenButton(8, "WutheringTides");
     readonly Toast toast = new Toast("WutheringTides", 8);
     readonly NguiBlocker blocker = new NguiBlocker("WutheringTides", 2);
     Rect menuOpenRect, buttonRect;
     float drawnScale = 1f;
     int foldSig = -1;
     bool shrinkMenu;
+    bool foldLighting;
     bool foldWaves = true;
     bool foldBuoyancy = false;
     bool foldAdvanced = false;
@@ -143,17 +144,23 @@ public class WutheringTides : MonoBehaviour
         SubscribeEvents();
         RefreshButtonLabel();
         Show("loaded (" + WutheringTidesConfig.PresetNames[cfg.Preset] + ", slot 8)");
+        win.Register(this,"WutheringTides","WutheringTides",Version,DrawMenuWindow,
+            ()=>cfg.Enabled? WutheringTidesConfig.PresetNames[cfg.Preset]+(InFlight?" / sea "+CurrentSeaState.ToString("0.0"):" / idle"):"Stock water",
+            "Toggle ocean",()=>{cfg.Enabled=!cfg.Enabled;RefreshButtonLabel();MarkDirty();},
+            "water ocean waves buoyancy reflection sea");
     }
 
     void OnEnable()
     {
         Camera.onPreCull += OnCamPreCull;
+        Camera.onPreRender += OnCamPreRender;
         SubscribeEvents();
     }
 
     void OnDisable()
     {
         Camera.onPreCull -= OnCamPreCull;
+        Camera.onPreRender -= OnCamPreRender;
         UnsubscribeEvents();
         CleanupFlightState(true);
         btn.DestroyVr();
@@ -167,6 +174,7 @@ public class WutheringTides : MonoBehaviour
         if (instance != this) return;
         if (saveAt >= 0f) { saveAt = -1f; SaveConfig(); }
         Camera.onPreCull -= OnCamPreCull;
+        Camera.onPreRender -= OnCamPreRender;
         UnsubscribeEvents();
         CleanupFlightState(true);
         ocean.Dispose();
@@ -218,6 +226,8 @@ public class WutheringTides : MonoBehaviour
         bridge.RestoreVanillaWater();
         bridge.InvalidateSceneCaches();
         ocean.SetVisible(false);
+        syncedOcean = null;
+        lastPreCullFrame = -1;
         activeMainCam = null;
         hasSeaLevel = false;
         lastBuoyancyParts = 0;
@@ -327,6 +337,12 @@ public class WutheringTides : MonoBehaviour
         }
 
         activeMainCam = bridge.GetMainCamera();
+        if (activeMainCam == null)
+        {
+            ocean.SetVisible(false);
+            bridge.RestoreVanillaWater();
+            return;
+        }
         bridge.SuppressVanillaWater(true);
         ocean.SetLayer(bridge.WaterLayer);
 
@@ -334,7 +350,7 @@ public class WutheringTides : MonoBehaviour
         float dt = paused ? 0f : Time.deltaTime;
         simTime += dt;
 
-        Vector3 camPos = activeMainCam != null ? activeMainCam.transform.position : Vector3.zero;
+        Vector3 camPos = activeMainCam.transform.position;
         double absX = (double)camPos.x + (double)lastOriginOffset.x;
         double absZ = (double)camPos.z + (double)lastOriginOffset.z;
         Vector3 absSurfacePos = new Vector3((float)absX, lastSeaLevelAbs, (float)absZ);
@@ -344,10 +360,8 @@ public class WutheringTides : MonoBehaviour
         cachedEnv.UseSpecProbe &= cfg.SkyReflectionProbe;
         solver.Step(absX, absZ, dt, cfg, lastWeather, paused);
 
-        if (activeMainCam != null)
-        {
-            ocean.SyncForCamera(activeMainCam, lastSeaLevelAbs - lastOriginOffset.y, solver, cachedEnv, cfg);
-        }
+        ocean.UpdateLighting(activeMainCam, lastSeaLevelAbs - lastOriginOffset.y, lastOriginOffset, cachedEnv, cfg);
+        ocean.SyncForCamera(activeMainCam, lastSeaLevelAbs - lastOriginOffset.y, solver, cachedEnv, cfg);
     }
 
     void LateUpdate()
@@ -373,10 +387,28 @@ public class WutheringTides : MonoBehaviour
 
     // Re-syncs right before MainCamera culls so Fly-By camera cuts, AceCamera poses,
     // FloatingOrigin updates, and ViewDistance farClipPlane edits apply with zero frame lag.
+    Camera syncedOcean;
+    Vector3 oceanPosition;
+    float oceanFar;
+    internal int reusedOcean;
+    void OnCamPreRender(Camera cam)
+    {
+        if (cam == activeMainCam && ocean.IsVisible)
+            ocean.BindLights(cam, lastSeaLevelAbs - lastOriginOffset.y, cfg);
+    }
+
     void OnCamPreCull(Camera cam)
     {
         if (cam == null || !InFlight || !cfg.Enabled || !hasSeaLevel || !ocean.Supported) return;
-        if (cam != activeMainCam || cam.orthographic || (cam.targetTexture != null && !bridge.IsXrActive)) return;
+        // SPUpscale can already have bound its input texture on the main camera.
+        if (cam != activeMainCam || cam.orthographic) return;
+        // The ocean grid and shader uniforms use the head position and far plane.
+        // The second eye still renders its own projection and surface.
+        bool multi=cam.stereoEnabled && UnityEngine.XR.XRSettings.stereoRenderingMode==
+            UnityEngine.XR.XRSettings.StereoRenderingMode.MultiPass;
+        if(multi && lastPreCullFrame==Time.frameCount && syncedOcean==cam &&
+            cam.transform.position.Equals(oceanPosition) && cam.farClipPlane==oceanFar)
+        {reusedOcean++;return;}
 
         float seaLevelAbs;
         Vector3 originOffset;
@@ -398,6 +430,7 @@ public class WutheringTides : MonoBehaviour
         }
 
         ocean.SyncForCamera(cam, lastSeaLevelAbs - lastOriginOffset.y, solver, cachedEnv, cfg);
+        syncedOcean=multi?cam:null;oceanPosition=camPos;oceanFar=cam.farClipPlane;
     }
 
     // ------------------------------------------------------------------ Hotkeys & UI (SgModUi Kit 1.6)
@@ -498,6 +531,9 @@ public class WutheringTides : MonoBehaviour
         return preset;
     }
 
+    static readonly string[] DesktopPages = { "Waves", "Lighting", "Buoyancy", "Tools" };
+    int desktopPage;
+
     void DrawMenuWindow(int id)
     {
         bool ch = false;
@@ -515,6 +551,12 @@ public class WutheringTides : MonoBehaviour
         }
 
         ch |= Ui.Choice("Quality", ref cfg.Quality, WutheringTidesConfig.QualityNames);
+        if (cfg.Quality == WutheringTidesConfig.QualityUltra)
+            Ui.Label(bridge.IsXrActive ? "VR Ultra · stereo surface, no screen reflections" :
+                cfg.ReflectionStrength <= 0 ? "Raise Reflect to see reflections" :
+                ocean.DxrActive ? "DXR terrain GI active" : ocean.LightingActive ? "Heightfield GI active" :
+                ocean.RayMirrorActive ? "DXR reflections · GI off" :
+                ocean.ReflectionsActive ? "Ultra water active" : "Ultra passes inactive");
 
         if (InFlight && cfg.Enabled && hasSeaLevel)
         {
@@ -533,7 +575,10 @@ public class WutheringTides : MonoBehaviour
         // Sections scroll when the window would be taller than the screen; the footer stays visible.
         win.BeginBody();
 
-        if (Ui.Fold(ref foldWaves, "Waves & Appearance"))
+        bool pages = ModUi2.Drawing && !Ui.VrMode;
+        if (pages) Ui.Tabs(ref desktopPage, DesktopPages);
+
+        if (pages ? desktopPage == 0 : Ui.Fold(ref foldWaves, "Waves & Appearance"))
         {
             ch |= Ui.Toggle(ref cfg.LinkWutheringWinds, "Link WutheringWinds weather");
             ch |= Ui.Range("Wave hgt", ref cfg.WaveHeightScale, 0f, 200f, 5f, cfg.WaveHeightScale.ToString("0", IC) + "%");
@@ -549,7 +594,22 @@ public class WutheringTides : MonoBehaviour
             }
         }
 
-        if (Ui.Fold(ref foldBuoyancy, "Ships, Buoyancy & Performance"))
+        if (pages ? desktopPage == 1 : Ui.Fold(ref foldLighting, "Ocean range & Ultra lighting"))
+        {
+            ch |= Ui.Range("Surface range", ref cfg.SurfaceRange, 10f, 100f, 5f, cfg.SurfaceRange.ToString("0", IC) + " km");
+            if (cfg.Quality == WutheringTidesConfig.QualityUltra && !bridge.IsXrActive)
+            {
+                ch |= Ui.Toggle(ref cfg.ScreenReflections, "Reflect visible geometry");
+                ch |= Ui.Toggle(ref cfg.CloudMirror, "Reflect WW Ultra clouds");
+                ch |= Ui.Toggle(ref cfg.SharpReflections, "High-resolution reflections");
+                ch |= Ui.Range("Roughness", ref cfg.Roughness, 0f, 200f, 5f, cfg.Roughness.ToString("0", IC) + "%");
+                if (ocean.SharedLighting) ch |= DrawSharedLighting();
+                else Ui.Label("For advanced lighting, enable SPGraphics and enter flight.");
+            }
+            else Ui.Label("Screen reflections and SPGraphics lighting controls require desktop Ultra.");
+        }
+
+        if (pages ? desktopPage == 2 : Ui.Fold(ref foldBuoyancy, "Ships, Buoyancy & Performance"))
         {
             ch |= Ui.Toggle(ref cfg.SkyReflectionProbe, "Sky reflection probe (TOD_Sky)");
             ch |= Ui.Toggle(ref cfg.ShipWaveMotion, "Stock carriers & warships ride waves");
@@ -562,12 +622,12 @@ public class WutheringTides : MonoBehaviour
             Ui.Label("Craft buoyancy runs only near SeaLevel (0 cost in flight).");
         }
 
-        if (Ui.Fold(ref foldAdvanced, "Advanced"))
+        if (pages ? desktopPage == 3 : Ui.Fold(ref foldAdvanced, "Advanced"))
         {
             if (!Ui.VrMode) ch |= Ui.ScaleRow(ref cfg.UiScale);
-            ch |= Ui.Toggle(ref cfg.ShowButton, Ui.VrMode ? "Show WT in the tablet mod list" : "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
+            if (!ModUi2.Drawing) ch |= Ui.Toggle(ref cfg.ShowButton, Ui.VrMode ? "Show WT in the tablet mod list" : "Show screen button (" + Keys.Label(cfg.KeyButton) + ")");
             Ui.BeginRow();
-            if (!Ui.VrMode && Ui.Button("Reset button pos"))
+            if (!Ui.VrMode && !ModUi2.Drawing && Ui.Button("Reset button pos"))
             {
                 btn.ResetPosition();
                 cfg.ButtonPos = btn.Pos;
@@ -576,7 +636,7 @@ public class WutheringTides : MonoBehaviour
             }
             if (Ui.Button("Dump info")) DumpDiagnostics();
             Ui.EndRow();
-            Ui.Label("Button: " + Keys.Label(cfg.KeyButton) + " | Menu: " + Keys.Label(cfg.KeyMenu) + " | Toggle: " + Keys.Label(cfg.KeyToggle));
+            Ui.Label((ModUi2.Drawing ? "" : "Button: " + Keys.Label(cfg.KeyButton) + " | ") + "Menu: " + Keys.Label(cfg.KeyMenu) + " | Toggle: " + Keys.Label(cfg.KeyToggle));
             if (bridge.MissingSummary != "none")
                 Ui.Label("Missing SP hooks: " + bridge.MissingSummary);
         }
@@ -616,7 +676,7 @@ public class WutheringTides : MonoBehaviour
             MarkDirty();
         }
 
-        int sig = (foldWaves ? 1 : 0) | (foldBuoyancy ? 2 : 0) | (foldAdvanced ? 4 : 0)
+        int sig = (cfg.RayReflections ? 1024 : 0) | (foldLighting ? 64 : 0) | (cfg.RayQuality > 0 ? 128 : 0) | (cfg.Quality << 8) | (foldWaves ? 1 : 0) | (foldBuoyancy ? 2 : 0) | (foldAdvanced ? 4 : 0)
                 | (cfg.WaveBuoyancy ? 8 : 0) | (cfg.ShipWaveMotion ? 32 : 0) | (cfg.Preset != WutheringTidesConfig.PresetAuto ? 16 : 0);
         if (sig != foldSig)
         {
@@ -654,6 +714,51 @@ public class WutheringTides : MonoBehaviour
         catch (Exception e) { Show("save cfg error: " + e.Message); }
     }
 
+    bool DrawSharedLighting()
+    {
+        Ui.Label("Lighting provided by SPGraphics");
+        bool ch = Ui.Toggle(ref cfg.LocalGlints, "SPGraphics lights on waves");
+        if (cfg.LocalGlints && ocean.LocalLights + ocean.BeaconLights > 0)
+            Ui.Label("Water / " + ocean.LocalLights + " lights, " + ocean.BeaconLights + " bulbs");
+        if (ocean.SupportsCaustics)
+        {
+            ch |= Ui.Range("Caustics", ref cfg.CausticsStrength, 0f, 150f, 5f, cfg.CausticsStrength.ToString("0", IC) + "%");
+            if (cfg.CausticsStrength > 0 && !ocean.SharedWaves) Ui.Label("Caustics need active terrain lighting.");
+        }
+        else Ui.Label("Caustics require SPGraphics 1.2.");
+
+        bool hardware = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D12 &&
+            SystemInfo.supportsRayTracing;
+        if (hardware)
+        {
+            ch |= Ui.Toggle(ref cfg.PreferDXR, "Prefer hardware rays (DX12)");
+            ch |= Ui.Toggle(ref cfg.WorldSun, "DXR terrain shadows on sea & air");
+            ch |= Ui.Toggle(ref cfg.MaterialGI, "DXR terrain & building materials");
+            ch |= Ui.Toggle(ref cfg.RayReflections, "DXR water reflections");
+            if (cfg.RayReflections)
+                Ui.Label(ocean.RayMirrorActive ? "DXR reflections active" :
+                    !cfg.PreferDXR ? "Enable hardware rays for DXR" :
+                    cfg.ReflectionStrength<=0 ? "Raise Reflect to see reflections" : "DXR reflections inactive");
+        }
+        else Ui.Label("Hardware rays require DX12 and a DXR-capable GPU.");
+        ch |= Ui.Range("Ray length", ref cfg.RayRange, 200f, 2400f, 100f, cfg.RayRange.ToString("0", IC) + " m");
+        ch |= Ui.Choice("Terrain RTGI", ref cfg.RayQuality, WutheringTidesConfig.RayModes);
+        if (cfg.RayQuality > 0)
+        {
+            if (hardware)
+            {
+                ch |= Ui.Toggle(ref cfg.LiveGI, "DXR live GI and shadows");
+                ch |= Ui.Toggle(ref cfg.SecondBounce, "DXR second bounce (live GI)");
+            }
+            Ui.Label(ocean.DxrActive ? (ocean.LiveActive ? "DXR · live GI" : "DXR · cached GI") :
+                ocean.LightingActive ? "Heightfield · one bounce" : "Terrain lighting inactive");
+            ch |= Ui.Range("Bounce", ref cfg.RayBounce, 0f, 200f, 5f, cfg.RayBounce.ToString("0", IC) + "%");
+            ch |= Ui.Range("Occlusion", ref cfg.RayOcclusion, 0f, 100f, 5f, cfg.RayOcclusion.ToString("0", IC) + "%");
+            ch |= Ui.Range("Sun shadows", ref cfg.RaySun, 0f, 100f, 5f, cfg.RaySun.ToString("0", IC) + "%");
+        }
+        return ch;
+    }
+
     void DumpDiagnostics()
     {
         try
@@ -661,12 +766,17 @@ public class WutheringTides : MonoBehaviour
             string dumpPath = Path.Combine(dir, "wutheringtides_dump.txt");
             var sb = new StringBuilder(1024);
             sb.AppendLine("WutheringTides " + Version + " diagnostic dump");
+            sb.AppendLine("SPGraphics lights on water: " + ocean.LocalLights + ", bulbs: " + ocean.BeaconLights);
             sb.AppendLine("Time UTC: " + DateTime.UtcNow.ToString("o", IC));
             sb.AppendLine("InFlight: " + InFlight + ", Enabled: " + cfg.Enabled + ", Preset: " + WutheringTidesConfig.PresetNames[cfg.Preset] + ", Quality: " + WutheringTidesConfig.QualityNames[cfg.Quality]);
             sb.AppendLine("VR HMD active: " + GameUi.HmdActive + ", XR camera active: " + bridge.IsXrActive + ", ActiveCam: " + (activeMainCam != null ? activeMainCam.name + " (stereo=" + activeMainCam.stereoEnabled + ")" : "null"));
             if (GameUi.HmdActive) sb.AppendLine(VrTabletShared.Describe());
             sb.AppendLine("GPU Ocean Supported: " + ocean.Supported + ", Visible: " + ocean.IsVisible + ", Layer: " + bridge.WaterLayer);
             sb.AppendLine("Vanilla water suppressed: " + bridge.VanillaWaterSuppressed + " (renderers: " + bridge.SuppressedRendererCount + ")");
+            sb.AppendLine("Screen-space reflections: " + ocean.ReflectionsActive);
+            sb.AppendLine("SPGraphics lighting: " + ocean.SharedLighting + ", wave field: " + ocean.SharedWaves);
+            sb.AppendLine("DXR water: " + ocean.RayMirrorActive + ", live GI: " + ocean.LiveActive + ", moving meshes: " + ocean.MovingCount);
+            sb.AppendLine("Terrain GI: " + (ocean.DxrActive ? "DXR" : ocean.LightingActive ? "Heightfield" : "Off"));
             sb.AppendLine("WutheringWinds link -> Official API: " + bridge.WutheringWindsOfficialApi + ", WW 1.5 fallback: " + bridge.WutheringWindsFallbackBound + ", Active source WW: " + lastWeather.FromWutheringWinds);
             sb.AppendLine("SeaLevelAbs: " + lastSeaLevelAbs.ToString("0.00", IC) + ", HasSeaLevel: " + hasSeaLevel + ", OriginOffset: " + lastOriginOffset);
             sb.AppendLine("SeaState: " + solver.CurrentSeaState.ToString("0.00", IC) + ", Hs: " + solver.SignificantWaveHeight.ToString("0.00", IC) + " m, MaxAmp: " + solver.MaxWaveAmplitude.ToString("0.00", IC) + " m");

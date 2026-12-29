@@ -311,6 +311,9 @@ Shader "Hidden/SPGraphics/Lighting"
                 int2 p=int2(i.pos.xy);
                 float4 h=_SPGGuide.Load(int3(p,0));
                 if(h.x<=0)return 0;
+                // Negative Y encodes -(roughness + .01) in the path guide.
+                // Keep polished reflections sharp and leave legacy GI intact.
+                if(h.y<0 && h.y>-.12)return _MainTex.Load(int3(p,0));
                 float3 normal=guideRGB(h.z)*2-1;
                 float3 colour=guideRGB(h.w);
                 float2 uv=(p+0.5)*_SPGSize.zw*2-1;
@@ -406,7 +409,7 @@ Shader "Hidden/SPGraphics/Lighting"
                         lo=min(lo,v);hi=max(hi,v);
                     }
                 }
-                float4 limit=float4(0.012,0.012,0.012,0.055)+0.45*now;
+                float4 limit=float4(0.012,0.012,0.012,0.055)+0.45*abs(now);
                 float4 avg=sum/weights;
                 float4 error=abs(avg-now)/limit;
                 float change=max(max(error.r,error.g),max(error.b,error.a));
@@ -461,6 +464,131 @@ Shader "Hidden/SPGraphics/Lighting"
                 // Do not fill uncovered pixels from cached terrain or water.
                 return diffuseBlend(sum*(weight/count),shadow*(weight/count),_TerrainStrength.xyz) *
                     (1-smoothstep(0.35,0.49,edge));
+            }
+            ENDCG
+        }
+        Pass
+        {
+            Name "SPG_PHOTO_BED"
+            Tags { "LightMode"="WTTerrain" }
+            ZTest Always ZWrite Off Cull Off
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert_img
+            #pragma fragment seaBed
+            UNITY_DECLARE_DEPTH_TEXTURE(_BeamFloor);
+            sampler2D _BeamAlbedo;
+            float4 _BeamBed,_BeamEye;
+            float _BeamSpan;
+            float4 seaBed(v2f_img i) : SV_Target
+            {
+                float2 pos=_BeamEye.xz+(i.uv-.5)*2048;
+                float2 uv=.5+(pos-_BeamBed.xy)*_BeamBed.z;
+                if(any(abs(uv-.5)>.49))return float4(0,0,0,50);
+                float d=SAMPLE_DEPTH_TEXTURE_LOD(_BeamFloor,float4(uv,0,0));
+                #if defined(UNITY_REVERSED_Z)
+                d=1-d;
+                #endif
+                return float4(tex2Dlod(_BeamAlbedo,float4(uv,0,0)).rgb,clamp(_BeamSpan*d-_BeamBed.w,-50,50));
+            }
+            ENDCG
+        }
+        Pass
+        {
+            Name "SPG_WAVE_SUN"
+            Tags { "LightMode"="WTTerrain" }
+            ZTest Always ZWrite Off Cull Off
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert_img
+            #pragma fragment seaSun
+            #include "WorldSun.cginc"
+            UNITY_DECLARE_DEPTH_TEXTURE(_BeamFloor);
+            sampler2D _WWLightField;
+            float4 _WWSeaLight,_BeamBed,_BeamEye,_BeamLight;
+            float _BeamSpan;
+            float bedHeight(float2 p)
+            {
+                float2 uv=.5+(p-_BeamBed.xy)*_BeamBed.z;
+                float d=SAMPLE_DEPTH_TEXTURE_LOD(_BeamFloor,float4(uv,0,0));
+                #if defined(UNITY_REVERSED_Z)
+                d=1-d;
+                #endif
+                return _BeamBed.w-_BeamSpan*d;
+            }
+            float seaSun(v2f_img i) : SV_Target
+            {
+                // One camera-local field for the world, near lens and still.
+                float2 delta=(i.uv-.5)*2048;
+                float2 q=delta+_BeamEye.xz;
+                if(bedHeight(q)>=-.03)return 0;
+                float light=1-worldSunShadow(float3(delta.x,_BeamEye.w-_BeamEye.y,delta.y));
+                if(_WWSeaLight.w>.001)
+                {
+                    float2 coord=.5+(delta-_WWSeaLight.xy)*_WWSeaLight.z;
+                    float4 cloud=tex2Dlod(_WWLightField,float4(saturate(coord),0,0));
+                    light*=saturate((1-cloud.r)*(1-cloud.a));
+                }
+                // Coarse land shadow for the non-DXR path. This map excludes
+                // moving aircraft. DXR also checks the exact geometry per ray.
+                [loop] for(int k=0;k<10 && light>.001;k++)
+                {
+                    float s=6.0*exp2(.81*k);
+                    if(bedHeight(q+s*_BeamLight.xz)>s*_BeamLight.y+.35)light=0;
+                }
+                return saturate(light);
+            }
+            ENDCG
+        }
+        Pass
+        {
+            Name "SPG_WAVE_CAUSTICS"
+            Tags { "LightMode"="WTTerrain" }
+            ZTest Always ZWrite Off Cull Off
+            ColorMask RGB
+            Blend One One
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert_img
+            #pragma fragment seaBeam
+            UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
+            float4 _WaveA[8],_WaveB[8],_RippleOffsets;
+            int _WaveCount;
+            #include "WaveFocus.cginc"
+            float4 _BeamX,_BeamY,_BeamZ,_BeamEye,_BeamLight,_BeamControl,_BeamTint;
+            sampler2D _BeamSun,_BeamHits;
+            float _BeamDXR;
+            float4 seaBeam(v2f_img i) : SV_Target
+            {
+                float raw=SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,i.uv);
+                float z=LinearEyeDepth(raw);
+                float2 xy=i.uv*2-1;
+                float3 delta=z*(_BeamZ.xyz+xy.x*_BeamX.xyz+xy.y*_BeamY.xyz);
+                float3 face=cross(ddx(delta),ddy(delta));
+                float height=delta.y+(_BeamEye.y-_BeamEye.w);
+                if(height<=.05 || height>=25 || z>=min(650,_ProjectionParams.z*.99999))return 0;
+                float3 n;
+                if(_BeamDXR>0)
+                {
+                    float4 hit=tex2Dlod(_BeamHits,float4(i.uv,0,0));
+                    if(hit.w<=0 || abs(hit.w-z)>max(.055,.012*z))return 0;
+                    n=hit.xyz;
+                }
+                else
+                {
+                    if(dot(face,face)<1e-18)return 0;
+                    n=normalize(face);
+                    n=dot(n,delta)>0 ? -n:n;
+                }
+                if(n.y>=0)return 0;
+                float3 sun=_BeamLight.xyz;
+                float2 q=WTReflectPoint(delta,height,sun).xz;
+                if(any(abs(q)>1022))return 0;
+                float lit=tex2Dlod(_BeamSun,float4(.5+q/2048,0,0)).r;
+                if(lit<=.001)return 0;
+                float focus=WTReflected(n,height,sun,q,_BeamControl.y);
+                float fade=(1-smoothstep(200,650,z))*(1-.55*saturate(_BeamControl.z));
+                return float4(float3(.052,.074,.083)*min(2,_BeamTint.rgb)*(_BeamControl.x*lit*focus*fade),0);
             }
             ENDCG
         }

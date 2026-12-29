@@ -1,0 +1,12 @@
+{
+  "keyDirection": { "x": 0.45, "y": 0.84, "z": 0.30 },
+  "keyColor": { "r": 1.0, "g": 0.967, "b": 0.915, "a": 1.0 },
+  "keyIntensity": 1.45,
+  "keyRadius": 13,
+  "rimDirection": { "x": -0.65, "y": 0.49, "z": 0.58 },
+  "rimIntensity": 0.48,
+  "zenith": { "r": 0.72, "g": 0.80, "b": 0.90, "a": 1.0 },
+  "horizon": { "r": 0.39, "g": 0.43, "b": 0.49, "a": 1.0 },
+  "floor": { "r": 0.26, "g": 0.30, "b": 0.345, "a": 1.0 },
+  "roughness": 0.4
+}

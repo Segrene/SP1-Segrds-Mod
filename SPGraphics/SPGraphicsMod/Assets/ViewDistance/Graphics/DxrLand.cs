@@ -20,6 +20,7 @@ internal sealed partial class DxrTerrain
         public int resolution,triangles,minHeight;
         public Mesh mesh;
         public MeshRenderer proxy;
+        public Material layers;
         public bool used,stale;
     }
     readonly List<LandRequest> landQueue=new List<LandRequest>();
@@ -128,7 +129,11 @@ internal sealed partial class DxrTerrain
             listening=false;
         }
         // Geometry owns the proxy objects, but only these meshes are ours.
-        foreach(var tile in land)if(tile.mesh)TerrainLighting.ReleaseResource(tile.mesh);
+        foreach(var tile in land)
+        {
+            if(tile.mesh)TerrainLighting.ReleaseResource(tile.mesh);
+            if(tile.layers)TerrainLighting.ReleaseResource(tile.layers);
+        }
         Retired+=landInstances;
         landInstances=0;
         activeLand.Clear();
@@ -137,6 +142,29 @@ internal sealed partial class DxrTerrain
         watchExtent=0;
         land.Clear();
         landQueue.Clear();
+    }
+
+    // Land has no paint or emission maps. Reuse those five texture bindings
+    // for one control map and up to four diffuse layers on photo queries.
+    static readonly string[] LayerMaps={"_WTPartMetallic","_WTAlbedo","_WTMetal","_WTGlow"};
+    static void BindLand(Material target,TerrainData data)
+    {
+        target.SetVector("_PTLand",Vector4.zero);
+        if(!data || data.alphamapTextureCount!=1 || data.size.x<=0 || data.size.z<=0)return;
+        var layers=data.terrainLayers;
+        var control=data.GetAlphamapTexture(0);
+        if(!control || layers.Length<1 || layers.Length>4)return;
+        target.SetTexture("_WTPartColour",control);
+        for(int i=0;i<layers.Length;i++)
+        {
+            var l=layers[i];
+            if(!l || !l.diffuseTexture || l.tileSize.x<=0 || l.tileSize.y<=0)return;
+            var s=l.tileSize;
+            var o=l.tileOffset;
+            target.SetTexture(LayerMaps[i],l.diffuseTexture);
+            target.SetVector("_PTLayer"+i,new Vector4(1/s.x,1/s.y,o.x/s.x,o.y/s.y));
+        }
+        target.SetVector("_PTLand",new Vector4(1/data.size.x,1/data.size.z,1f/control.width,1f/control.height));
     }
 
     static Mesh LandMesh(TerrainData data,int x0,int z0,int step,int minHeight)
@@ -301,7 +329,9 @@ internal sealed partial class DxrTerrain
                 if(current.mesh)
                 {
                     if(sceneGeometry==null)sceneGeometry=new Geometry(hit);
-                    current.proxy=sceneGeometry.Add(current.mesh,pos,Quaternion.identity,Vector3.one);
+                    current.layers=new Material(hit){hideFlags=HideFlags.HideAndDontSave};
+                    current.proxy=sceneGeometry.Add(current.mesh,pos,Quaternion.identity,Vector3.one,
+                        surfaces:new[]{current.layers});
                     current.triangles=(int)(current.mesh.GetIndexCount(0)/3);
                     Created++;
                 }
@@ -330,6 +360,7 @@ internal sealed partial class DxrTerrain
                 Retired++;
             }
             if(tile.mesh)TerrainLighting.ReleaseResource(tile.mesh);
+            if(tile.layers)TerrainLighting.ReleaseResource(tile.layers);
             land.RemoveAt(i);
         }
         landQueue.Clear();

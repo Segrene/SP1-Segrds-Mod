@@ -36,7 +36,7 @@ internal class SpStormBridge
     readonly WeatherTransitions scatteringTransitions = new WeatherTransitions();
     internal readonly StockCloudMask CloudMask = new StockCloudMask();
 
-    PropertyInfo pTodClouds, pTodAtmos, pTodComponents, pTodLightSource;
+    PropertyInfo pTodClouds, pTodAtmos, pTodComponents, pTodLightSource, pTodDaylight, pTodSunVisibility;
     FieldInfo fTodClouds, fTodAtmos, fTodComponents, fTodLightSource;
     FieldInfo fCloudCov, fCloudOp, fCloudBright, fAtmosBright, fAtmosFog;
     PropertyInfo pCloudCov, pCloudOp, pCloudBright, pAtmosBright, pAtmosFog;
@@ -265,6 +265,8 @@ internal class SpStormBridge
             pTodAtmos = tTodSky.GetProperty("Atmosphere", AnyInst);
             fTodComponents = tTodSky.GetField("Components", AnyInst);
             pTodComponents = tTodSky.GetProperty("Components", AnyInst);
+            pTodDaylight = tTodSky.GetProperty("LerpValue", AnyInst);
+            pTodSunVisibility = tTodSky.GetProperty("SunVisibility", AnyInst);
 
             Type tCloud = fTodClouds != null ? fTodClouds.FieldType : (pTodClouds != null ? pTodClouds.PropertyType : null);
             if (tCloud != null)
@@ -961,6 +963,14 @@ internal class SpStormBridge
 
     public Light GetSkyDirectionalLight()
     {
+        return GetSkyDirectionalLight(out _);
+    }
+
+    // The same Unity light can represent the moon. Only direct sunlight
+    // qualifies for the two daylight arcs.
+    public Light GetSkyDirectionalLight(out float solar)
+    {
+        solar = 0;
         if (pEnvInst == null || pEnvSky == null) return null;
         try
         {
@@ -970,7 +980,19 @@ internal class SpStormBridge
             if (sky == null) return null;
             object comps = GetFieldOrProp(sky, fTodComponents, pTodComponents);
             if (comps == null) return null;
-            return GetFieldOrProp(comps, fTodLightSource, pTodLightSource) as Light;
+            var light = GetFieldOrProp(comps, fTodLightSource, pTodLightSource) as Light;
+            if (light && pTodDaylight != null && pTodSunVisibility != null)
+            {
+                try
+                {
+                    var day = (float)pTodDaylight.GetValue(sky, null);
+                    var visible = (float)pTodSunVisibility.GetValue(sky, null);
+                    if (day > 0.4f && visible > 0f)
+                        solar = Mathf.InverseLerp(0.4f, 0.9f, day) * Mathf.Clamp01(visible);
+                }
+                catch (Exception) { solar = 0; }
+            }
+            return light;
         }
         catch (Exception) { return null; }
     }

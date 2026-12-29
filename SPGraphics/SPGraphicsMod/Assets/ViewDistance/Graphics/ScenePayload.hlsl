@@ -1,7 +1,7 @@
 #ifndef SPG_SCENE_PAYLOAD
 #define SPG_SCENE_PAYLOAD
 
-// Keep the 40-byte payload identical in hit, miss and ray generation.
+// Keep the 44-byte payload identical in hit, miss and ray generation.
 // Ordinary queries pass zero and receive a geometric normal and motion key.
 // A specular receiver requests an interpolated normal instead. In that case
 // the optional packed face occupies the key and emission carries the
@@ -14,10 +14,28 @@ struct WTHit
     float3 emission;
     uint motionKey;
     float roughness;
+    // Unified camera query only. A packed copy of the rigid key and
+    // receiver classification leaves both face and emission intact.
+    uint receiver;
 };
 
 static const uint SPGRequestShadingNormal=0xffffffffu;
+// Keep the real emission for camera paths, including smooth paint.
+static const uint SPGRequestPhoto=0xfffffffeu;
+static const uint SPGRequestPane=0xfffffffdu;
+static const uint SPGRequestUnified=0xfffffffcu;
 static const uint SPGFaceTag=1u<<30;
+
+uint PackReceiver(uint motion,float3 probe)
+{
+    return (motion&1023u)|(((uint)probe.x&7u)<<10)|(((uint)probe.y&15u)<<13)
+        |((uint)round(saturate(probe.z)*32767)<<17);
+}
+
+float3 UnpackProbe(uint info)
+{
+    return float3((info>>10)&7u,(info>>13)&15u,(info>>17)*(1.0/32767.0));
+}
 
 uint SurfaceFaceKey(float3 normal)
 {

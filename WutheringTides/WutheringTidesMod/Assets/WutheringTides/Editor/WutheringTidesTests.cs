@@ -45,11 +45,191 @@ public static class WutheringTidesTests
         TestBuoyancyDeltaMath();
         TestStockShipWaveMotionMath();
         TestShipWakeSorter();
+        TestOptionalLighting();
+        TestLightSelection();
         TestCpuPerformanceBudget();
         TestVrModUiFullMenu();
 
         Debug.Log("[WT TEST] Summary: " + passed + " passed, " + failed + " failed.");
         if (failed > 0) throw new Exception("WutheringTidesTests failed (" + failed + " failures)");
+    }
+
+    static void TestOptionalLighting()
+    {
+        var type = typeof(OceanRenderer);
+        foreach (string name in new[] { "TerrainLighting", "DxrTerrain" })
+            Check(type.Assembly.GetType(name) == null, "No standalone " + name + " in Tides");
+
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic;
+        var camera = new GameObject("Water observer").AddComponent<Camera>();
+        camera.enabled = false;
+        var cfg = WutheringTidesConfig.CreateDefault();
+        cfg.Quality = cfg.RayQuality = 3;
+        cfg.PreferDXR = cfg.LiveGI = cfg.RayReflections = true;
+        var settings = cfg.Serialize(WutheringTides.Version);
+        var env = OceanEnvironment.CreateDefaultDaylight();
+        float mirrorRequest = Shader.GetGlobalFloat("_WTMirrorRequest");
+        try
+        {
+            using (var ocean = new OceanRenderer())
+            {
+                Action step = () => ocean.UpdateLighting(camera, -2f, new Vector3(10, 2, 50), env, cfg);
+                step();
+                Check(ocean.LightingOwner == null && !ocean.SharedLighting && !ocean.LightingActive && !ocean.DxrActive,
+                    "Missing SPGraphics leaves no lighting owner");
+
+                // Older providers accept SubmitWaterV1 without the extra wave packet.
+                int releases = 0;
+                object host = new object();
+                var owner = host;
+                Vector4[] received = null;
+                Func<Camera, Material, Renderer, Vector4[], object> submit = (cam, surface, renderer, packet) =>
+                {
+                    if (cam == null && packet == null) { releases++; return null; }
+                    received = packet;
+                    return owner;
+                };
+                type.GetField("submit", fields).SetValue(ocean, submit);
+                type.GetField("sharedStatus", fields).SetValue(ocean, (Func<int>)(() => 1 | 2 | 8));
+                step();
+                Check(received != null && received.Length == 7 && received[0].x == 3 && received[0].y == 3 &&
+                      received[4] == new Vector4(10, 2, 50, -2) && received[5].w == env.Daylight &&
+                      received[6].x == env.SunVisibility, "SubmitWaterV1 keeps the seven-vector lighting contract");
+                Check(ocean.LightingOwner == host && ocean.SharedLighting && ocean.DxrActive && ocean.RayMirrorActive &&
+                      !ocean.LiveActive, "Lighting status comes from the provider");
+                owner = null;
+                step();
+                Check(!ocean.SharedLighting && !ocean.LightingActive && !ocean.DxrActive && !ocean.RayMirrorActive,
+                    "Rejected submission clears previous lighting");
+                owner = host;
+                step();
+                Check(ocean.SharedLighting, "Lighting can reconnect after a rejected submission");
+                ocean.SetVisible(false);
+                ocean.SetVisible(false);
+                step();
+                Check(releases == 1 && !ocean.SharedLighting && !ocean.LightingActive && !ocean.RayMirrorActive,
+                    "Hiding the surface releases the old provider once");
+                Check(settings == cfg.Serialize(WutheringTides.Version), "Connecting and detaching preserves settings");
+            }
+        }
+        finally
+        {
+            Shader.SetGlobalFloat("_WTMirrorRequest", mirrorRequest);
+            UnityEngine.Object.DestroyImmediate(camera.gameObject);
+        }
+    }
+
+    // Exercise both copies' common selection path without requiring a game or
+    // SPGraphics assembly. Only the optional pack status is substituted.
+    static void TestLightSelection()
+    {
+        const string channel = "Segrene.SPGraphics.LocalLights.v1";
+        var domain = AppDomain.CurrentDomain;
+        var previous = domain.GetData(channel);
+        var previousActive = domain.GetData(channel + ".active");
+        var root = new GameObject("SPG Airport");
+        var camera = new GameObject("Test observer").AddComponent<Camera>();
+        var shader = UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>("Assets/WutheringTides/Ocean.shader");
+        var mat = new Material(shader);
+        var spare = new Material(shader);
+        try
+        {
+            domain.SetData(channel, null);
+            var type = typeof(OceanRenderer).Assembly.GetType("SpgLocalLights", true);
+            var first = Activator.CreateInstance(type);
+            var second = Activator.CreateInstance(type);
+            const System.Reflection.BindingFlags members = System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Instance;
+            int pack = 4;
+            var status = type.GetField("status", members);
+            status.SetValue(first, (Func<int>)(() => pack));
+            status.SetValue(second, (Func<int>)(() => pack));
+            var pool = type.GetProperty("Pool", members);
+            var bind = type.GetMethod("Bind");
+            Action draw = () => bind.Invoke(first, new object[] { mat, camera, 1f, true, 0f });
+            var lamps = new Light[10];
+            camera.transform.position = new Vector3(100, 5, 0);
+            for (int i = 0; i < lamps.Length; i++)
+            {
+                var go = new GameObject(i == 8 ? "SPG bay light" : "SPG test");
+                go.transform.parent = root.transform;
+                go.transform.position = new Vector3(100 + i, 5, 45);
+                if (i != 9) go.hideFlags = HideFlags.DontSave;
+                var lamp = lamps[i] = go.AddComponent<Light>();
+                lamp.type = LightType.Spot;
+                lamp.range = 30;
+                lamp.renderMode = LightRenderMode.ForcePixel;
+                lamp.intensity = i + 1;
+            }
+            draw();
+            var places = mat.GetVectorArray("_SgLampPos");
+            Check(mat.GetInt("_SgLampCount") == 6 && places[0].x == 7 && places[5].x == 2,
+                "Light selection ranks six, ignores non-owned and bay lights");
+            bind.Invoke(second, new object[] { spare, camera, 1f, false, 0f });
+            Check(pool.GetValue(first) != null && ReferenceEquals(pool.GetValue(first), pool.GetValue(second)),
+                "Mist and sea reuse a single discovery snapshot");
+            for (int i = 1; i <= 7; i++) lamps[i].enabled = false;
+            draw();
+            Check(mat.GetInt("_SgLampCount") == 1, "Disabled pool slots leave immediately");
+            lamps[0].transform.position = new Vector3(100, -1, 45);
+            draw();
+            Check(mat.GetInt("_SgLampCount") == 0, "Submerged sources do not reflect");
+            lamps[1].enabled = true;
+            camera.transform.position += Vector3.right;
+            draw();
+            Check(mat.GetInt("_SgLampCount") == 1 && mat.GetVectorArray("_SgLampPos")[0].x == 0,
+                "Camera cuts update relative positions without a rescan");
+            var copy = type.GetField("copy", members);
+            var published = type.GetProperty("Published", members);
+            int count = 1;
+            Func<Light[], int> supply = data =>
+            {
+                if (count == -2) throw new InvalidOperationException();
+                if (count == -3) return data.Length + 1;
+                if (count <= 0 || count > data.Length) return count;
+                Array.Clear(data, 0, data.Length);
+                data[count-1] = lamps[8]; // A bay light must stay indoors.
+                if (count > 1) data[0] = lamps[1];
+                return count;
+            };
+            copy.SetValue(first, supply);
+            copy.SetValue(second, supply);
+            draw();
+            Check((bool)published.GetValue(first) && mat.GetInt("_SgLampCount") == 0, "Ignore interior provider light");
+            count = 102;
+            draw();
+            bind.Invoke(second, new object[] { spare, camera, 1f, false, 0f });
+            Check(mat.GetInt("_SgLampCount") == 1 && ((Light[])pool.GetValue(first)).Length == count &&
+                ReferenceEquals(pool.GetValue(first), pool.GetValue(second)), "Published growth and shared list");
+            count = 0;
+            draw();
+            Check((bool)published.GetValue(first) && mat.GetInt("_SgLampCount") == 0 && pool.GetValue(first) == null,
+                "Empty list is final despite an active legacy spotlight");
+            foreach (int error in new[] { -1, -2, -3 })
+            {
+                count = error;
+                draw();
+                Check(!(bool)published.GetValue(first) && pool.GetValue(first) == null && mat.GetInt("_SgLampCount") == 0,
+                    "Release borrowed lights after unavailable, throwing or unstable provider " + error);
+            }
+            pack = 0;
+            draw();
+            Check(mat.GetInt("_SgLampCount") == 0 && pool.GetValue(first) == null, "Pack off releases lights");
+            pack = 4;
+            camera.orthographic = true;
+            draw();
+            Check(mat.GetInt("_SgLampCount") == 0 && pool.GetValue(first) == null, "Map camera bypasses lights");
+        }
+        finally
+        {
+            domain.SetData(channel, previous);
+            domain.SetData(channel + ".active", previousActive);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            UnityEngine.Object.DestroyImmediate(spare);
+            UnityEngine.Object.DestroyImmediate(mat);
+        }
     }
 
     static void TestConfigRoundTripAndPresetOverride()
@@ -65,13 +245,50 @@ public static class WutheringTidesTests
         cfg.ShipWaveMotion = false;
         cfg.ShipMotionStrength = 140f;
         cfg.SkyReflectionProbe = false;
+        cfg.RayQuality = 2;
+        cfg.PreferDXR = false;
+        cfg.RayReflections = cfg.LiveGI = cfg.SecondBounce = cfg.WorldSun = false;
+        cfg.SharpReflections=cfg.MaterialGI=false;
+        cfg.SurfaceRange = 85;
+        cfg.RayRange = 1600;
+        cfg.RayBounce = 130;
+        cfg.CloudMirror = false;
+        cfg.LocalGlints = false;
+        cfg.CausticsStrength = 0;
         cfg.KeyToggle = KeyCode.Keypad7;
 
         string text = cfg.Serialize("1.0");
         var parsed = WutheringTidesConfig.Parse(text);
+        var legacy = WutheringTidesConfig.Parse("terrain_rtgi = Ultra");
+        Check(legacy.RayReflections && legacy.LiveGI && legacy.SecondBounce &&
+              !parsed.RayReflections && !parsed.LiveGI && !parsed.SecondBounce, "DXR feature toggles persist independently");
+        Check(legacy.WorldSun && !parsed.WorldSun, "shared sunlight opt-out survives reload");
+        Check(legacy.LocalGlints && !parsed.LocalGlints, "local light opt-out survives reload");
+        Check(legacy.CausticsStrength==70 && parsed.CausticsStrength==0 &&
+            WutheringTidesConfig.Parse("caustics_strength = 315").CausticsStrength==150,
+            "water caustics default, off and upper bound");
+        Check(legacy.SharpReflections && legacy.MaterialGI && !parsed.SharpReflections && !parsed.MaterialGI,
+            "material and reflection defaults and opt-outs");
+        Check(!parsed.PreferDXR && WutheringTidesConfig.Parse("terrain_rtgi = Ultra").PreferDXR &&
+            WutheringTidesConfig.Parse("prefer_dxr = true\nterrain_rtgi = Off").RayQuality == 0,
+            "DXR preference round-trips, old configs prefer DXR and GI Off is preserved");
+        var only = WutheringTidesConfig.Parse("terrain_rtgi = Off\ndxr_reflections = true\ndxr_live_gi = true");
+        var again = WutheringTidesConfig.Parse(only.Serialize(WutheringTides.Version));
+        Check(again.RayQuality == 0 && again.RayReflections && again.LiveGI && again.PreferDXR,
+            "standalone reflections persist without changing saved live GI preference");
 
+        Check(parsed.RayQuality == 2 && parsed.SurfaceRange == 85 && parsed.RayRange == 1600 &&
+              parsed.RayBounce == 130 && !parsed.CloudMirror, "lighting options survive round-trip");
+        var clipped = WutheringTidesConfig.Parse("terrain_rtgi = 7\nray_sun = -30\nsurface_range_km = 200");
+        Check(clipped.RayQuality == 3 && clipped.RaySun == 0 && clipped.SurfaceRange == 100, "lighting option bounds");
         Check(parsed.Preset == WutheringTidesConfig.PresetRough, "cfg preset round-trip");
         Check(parsed.Quality == WutheringTidesConfig.QualityHigh, "cfg quality round-trip");
+        var ultra = WutheringTidesConfig.Parse("quality = Ultra");
+        ultra.ApplyPreset(WutheringTidesConfig.PresetGlassy);
+        Check(ultra.Quality == 3 && WutheringTidesConfig.Parse(ultra.Serialize("1.2")).Quality == 3,
+            "Ultra survives preset and config round trip");
+        Check(WaveFieldSolver.WaveCountForQuality(3) == WaveFieldSolver.WaveCountForQuality(2),
+            "High and Ultra use identical physical waves");
         Check(Mathf.Abs(parsed.WaveHeightScale - 135f) < 0.01f, "cfg explicit override wins over preset");
         Check(Mathf.Abs(parsed.FoamAmount - 140f) < 0.01f, "cfg foam round-trip");
         Check(!parsed.WaveBuoyancy && Mathf.Abs(parsed.BuoyancyStrength - 75f) < 0.01f, "cfg buoyancy round-trip");
@@ -115,6 +332,19 @@ public static class WutheringTidesTests
         var solver = new WaveFieldSolver();
         solver.Step(21.25, -31.75, 0f, cfg, ext);
         Vector4 frame = solver.RainFrame;
+        var ripple = solver.RippleOffsets;
+        var foam = solver.FoamOffsets;
+        var macro = solver.MacroOffsets;
+        var offshore = solver.OffshoreOffsets;
+        solver.Step(121.25,18.25,0f,cfg,ext);
+        bool Wrap(float actual, float expected) => Mathf.Abs(Mathf.DeltaAngle(actual*360,expected*360)) < 0.01f;
+        Check(Wrap(solver.RippleOffsets.x-ripple.x,100f/26) && Wrap(solver.FoamOffsets.y-foam.y,50f/22) &&
+              Wrap(solver.RippleOffsets.z-ripple.z,50f/112) && Wrap(solver.RippleOffsets.w-ripple.w,100f/112) &&
+              Wrap(solver.MacroOffsets.x-macro.x,-9.5f/420) && Wrap(solver.MacroOffsets.w-macro.w,13f/1570),
+            "absolute UV offsets follow the rotated ripple, foam and swell coordinates");
+        Check(Wrap(solver.OffshoreOffsets.x-offshore.x,100f/6300) && Wrap(solver.OffshoreOffsets.y-offshore.y,50f/6300) &&
+              Wrap(solver.OffshoreOffsets.z-offshore.z,37.5f/2950) && Wrap(solver.OffshoreOffsets.w-offshore.w,105f/2950),
+            "offshore phase offsets follow both world-space axes across tile boundaries");
         solver.Step(21.25 + 256 * 1920, -31.75 - 256 * 1920, 0f, cfg, ext);
         Check(solver.RainFrame == frame, "rain anchor and pause phase survive origin shift");
         ext.SimTime += 1f;
@@ -316,11 +546,14 @@ public static class WutheringTidesTests
         Mesh fastMesh = OceanMeshBuilder.BuildGrid(OceanMeshBuilder.GridResolutionForQuality(WutheringTidesConfig.QualityFast));
         Mesh balMesh = OceanMeshBuilder.BuildGrid(OceanMeshBuilder.GridResolutionForQuality(WutheringTidesConfig.QualityBalanced));
         Mesh highMesh = OceanMeshBuilder.BuildGrid(OceanMeshBuilder.GridResolutionForQuality(WutheringTidesConfig.QualityHigh));
+        Mesh stereoMesh = OceanMeshBuilder.BuildGrid(OceanMeshBuilder.GridResolutionForQuality(WutheringTidesConfig.QualityUltra));
 
         Check(fastMesh.triangles.Length / 3 == 4608, "Fast mesh triangle count = 4,608");
         Check(balMesh.triangles.Length / 3 == 11552, "Balanced mesh triangle count = 11,552");
         Check(highMesh.triangles.Length / 3 == 25088, "High mesh triangle count = 25,088");
         Check(highMesh.vertexCount < 65535, "High mesh stays within 16-bit index buffer limit");
+        Check(stereoMesh.triangles.Length / 3 == 51200 && stereoMesh.vertexCount == 25921,
+              "Stereo Ultra keeps the 160-segment grid in the 16-bit index range");
 
         // Verify strictly monotonic radial ring expansion to 500 km horizon (ViewDistance 1000%)
         float prev = -1f;
@@ -337,6 +570,7 @@ public static class WutheringTidesTests
         UnityEngine.Object.DestroyImmediate(fastMesh);
         UnityEngine.Object.DestroyImmediate(balMesh);
         UnityEngine.Object.DestroyImmediate(highMesh);
+        UnityEngine.Object.DestroyImmediate(stereoMesh);
     }
 
     static void TestBuoyancyDeltaMath()

@@ -6,7 +6,7 @@ using System.Text;
 using UnityEngine;
 using SgModUi;
 
-public class WutheringTidesConfig
+public class WutheringTidesConfig : LightingProfile
 {
     public const int PresetAuto = 0;
     public const int PresetGlassy = 1;
@@ -25,25 +25,25 @@ public class WutheringTidesConfig
         "Auto", "Glassy", "Mod", "Rough", "Gale", "Tempest"
     };
 
-    public const int QualityFast = 0;
-    public const int QualityBalanced = 1;
-    public const int QualityHigh = 2;
-
-    public static readonly string[] QualityNames = { "Fast", "Balanced", "High" };
+    public static readonly string[] QualityNames = { "Fast", "Balanced", "High", "Ultra" };
 
     // Master
     public bool Enabled = true;
     public int Preset = PresetAuto;
-    public int Quality = QualityBalanced;
     public bool LinkWutheringWinds = true;
 
     // Ocean appearance & wave tuning
     public float WaveHeightScale = 100f;       // 0..200 %
     public float WaveChoppiness = 100f;        // 0..150 %
     public float FoamAmount = 100f;            // 0..200 %
-    public float ReflectionStrength = 100f;    // 0..150 %
     public bool LightningSeaGlow = true;
     public bool RainRipples = true;
+    public static readonly string[] RayModes = { "Off", "Low", "High", "Ultra" };
+    public bool ScreenReflections = true;
+    public bool CloudMirror = true;
+    public bool LocalGlints = true;
+    public float Roughness = 100f;
+    public float CausticsStrength = 70f;
     public bool SkyReflectionProbe = true;
 
     // Manual wind controls (used when Preset != Auto, or when no external wind is active)
@@ -135,10 +135,18 @@ public class WutheringTidesConfig
     public void Clamp()
     {
         Preset = Mathf.Clamp(Preset, PresetAuto, PresetTempest);
-        Quality = Mathf.Clamp(Quality, QualityFast, QualityHigh);
+        Quality = Mathf.Clamp(Quality, QualityFast, QualityUltra);
         WaveHeightScale = Mathf.Clamp(WaveHeightScale, 0f, 200f);
         WaveChoppiness = Mathf.Clamp(WaveChoppiness, 0f, 150f);
         FoamAmount = Mathf.Clamp(FoamAmount, 0f, 200f);
+        RayQuality = Mathf.Clamp(RayQuality, 0, RayModes.Length - 1);
+        SurfaceRange = Mathf.Clamp(SurfaceRange, 10f, 100f);
+        Roughness = Mathf.Clamp(Roughness, 0f, 200f);
+        CausticsStrength = Mathf.Clamp(CausticsStrength, 0f, 150f);
+        RayBounce = Mathf.Clamp(RayBounce, 0f, 200f);
+        RayOcclusion = Mathf.Clamp(RayOcclusion, 0f, 100f);
+        RaySun = Mathf.Clamp(RaySun, 0f, 100f);
+        RayRange = Mathf.Clamp(RayRange, 200f, 2400f);
         ReflectionStrength = Mathf.Clamp(ReflectionStrength, 0f, 150f);
         ManualWindKts = Mathf.Clamp(ManualWindKts, 0f, 80f);
         ManualWindHeadingDeg = Mathf.Repeat(ManualWindHeadingDeg, 360f);
@@ -162,8 +170,26 @@ public class WutheringTidesConfig
         Cfg.Line(sb, "key_toggle", KeyToggle.ToString(), "toggle ocean waves on/off");
         sb.AppendLine("# ---- Ocean & Performance ----");
         Cfg.Line(sb, "preset", PresetNames[Preset], "Auto | Glassy | Moderate | Rough | Gale | Tempest");
-        Cfg.Line(sb, "quality", QualityNames[Quality], "Fast | Balanced | High");
+        Cfg.Line(sb, "quality", QualityNames[Quality], "Fast | Balanced | High | Ultra (desktop screen reflections, stereo surface in VR)");
         Cfg.Line(sb, "link_wutheringwinds", Cfg.Bs(LinkWutheringWinds), "automatically drive sea state from WutheringWinds in Auto mode");
+        Cfg.Line(sb, "terrain_rtgi", RayModes[RayQuality], "SPGraphics + desktop Ultra, terrain bounce and shadows (Off | Low | High | Ultra)");
+        Cfg.Line(sb, "prefer_dxr", Cfg.Bs(PreferDXR), "SPGraphics can use DX12 hardware rays or heightfield lighting");
+        Cfg.Line(sb, "dxr_reflections", Cfg.Bs(RayReflections), "Ultra + prefer_dxr, trace off-screen meshes even when terrain_rtgi is Off");
+        Cfg.Line(sb, "dxr_world_sun", Cfg.Bs(WorldSun), "Terrain shadows on water highlights and WW Ultra shafts when DXR reflections or GI are active");
+        Cfg.Line(sb, "dxr_live_gi", Cfg.Bs(LiveGI), "Update nearby diffuse light and shadows every frame");
+        Cfg.Line(sb, "dxr_second_bounce", Cfg.Bs(SecondBounce), "Trace a second diffuse bounce in live GI");
+        Cfg.Line(sb, "surface_range_km", SurfaceRange.ToString("0.#", ic), "Surface range (10..100 km)");
+        Cfg.Line(sb, "screen_reflections", Cfg.Bs(ScreenReflections), "Reflect visible geometry");
+        Cfg.Line(sb, "cloud_mirror", Cfg.Bs(CloudMirror), "Reflect WW Ultra clouds");
+        Cfg.Line(sb, "spg_local_glints", Cfg.Bs(LocalGlints), "Desktop Ultra, scatter SPGraphics lights across wave facets");
+        Cfg.Line(sb, "sharp_reflections", Cfg.Bs(SharpReflections), "Ultra, full input resolution for scene and DXR reflections, 2048 x 512 cloud sky");
+        Cfg.Line(sb, "dxr_materials", Cfg.Bs(MaterialGI), "Use mesh surface color, metal and emission for DXR reflections and indirect light");
+        Cfg.Line(sb, "caustics_strength", CausticsStrength.ToString("0.#", ic), "Desktop Ultra + SPGraphics 1.2 lighting, water caustics 0-150%");
+        Cfg.Line(sb, "reflection_roughness", Roughness.ToString("0.#", ic), "Roughness (0..200%)");
+        Cfg.Line(sb, "ray_bounce", RayBounce.ToString("0.#", ic), "Bounce (0..200%)");
+        Cfg.Line(sb, "ray_occlusion", RayOcclusion.ToString("0.#", ic), "Occlusion (0..100%)");
+        Cfg.Line(sb, "ray_sun", RaySun.ToString("0.#", ic), "Sun shadows (0..100%)");
+        Cfg.Line(sb, "ray_range_m", RayRange.ToString("0.#", ic), "Ray length (200..2400 m)");
         Cfg.Line(sb, "sky_reflection_probe", Cfg.Bs(SkyReflectionProbe), "sample TOD_Sky reflection cubemap (off = pure analytic sky reflection)");
         Cfg.Line(sb, "wave_height", WaveHeightScale.ToString("0.#", ic), "wave height scale % (0..200)");
         Cfg.Line(sb, "wave_choppiness", WaveChoppiness.ToString("0.#", ic), "Gerstner crest steepness % (0..150)");
@@ -219,6 +245,24 @@ public class WutheringTidesConfig
                 case "preset": c.Preset = ParseNamedOrInt(v, PresetNames, c.Preset); break;
                 case "quality": c.Quality = ParseNamedOrInt(v, QualityNames, c.Quality); break;
                 case "link_wutheringwinds": c.LinkWutheringWinds = SafeBool(v, c.LinkWutheringWinds); break;
+                case "terrain_rtgi": c.RayQuality = ParseNamedOrInt(v, RayModes, c.RayQuality); break;
+                case "dxr_reflections": c.RayReflections = SafeBool(v, c.RayReflections); break;
+                case "dxr_world_sun": c.WorldSun = SafeBool(v, c.WorldSun); break;
+                case "sharp_reflections": c.SharpReflections = SafeBool(v, c.SharpReflections); break;
+                case "dxr_materials": c.MaterialGI = SafeBool(v, c.MaterialGI); break;
+                case "dxr_live_gi": c.LiveGI = SafeBool(v, c.LiveGI); break;
+                case "dxr_second_bounce": c.SecondBounce = SafeBool(v, c.SecondBounce); break;
+                case "prefer_dxr": c.PreferDXR = SafeBool(v, c.PreferDXR); break;
+                case "surface_range_km": c.SurfaceRange = SafeFloat(v, c.SurfaceRange); break;
+                case "screen_reflections": c.ScreenReflections = SafeBool(v, c.ScreenReflections); break;
+                case "cloud_mirror": c.CloudMirror = SafeBool(v, c.CloudMirror); break;
+                case "spg_local_glints": c.LocalGlints = SafeBool(v, c.LocalGlints); break;
+                case "caustics_strength": c.CausticsStrength = SafeFloat(v, c.CausticsStrength); break;
+                case "reflection_roughness": c.Roughness = SafeFloat(v, c.Roughness); break;
+                case "ray_bounce": c.RayBounce = SafeFloat(v, c.RayBounce); break;
+                case "ray_occlusion": c.RayOcclusion = SafeFloat(v, c.RayOcclusion); break;
+                case "ray_sun": c.RaySun = SafeFloat(v, c.RaySun); break;
+                case "ray_range_m": c.RayRange = SafeFloat(v, c.RayRange); break;
                 case "sky_reflection_probe": c.SkyReflectionProbe = SafeBool(v, c.SkyReflectionProbe); break;
                 case "wave_height": c.WaveHeightScale = SafeFloat(v, c.WaveHeightScale); break;
                 case "wave_choppiness": c.WaveChoppiness = SafeFloat(v, c.WaveChoppiness); break;

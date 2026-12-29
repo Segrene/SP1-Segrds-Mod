@@ -256,6 +256,21 @@ namespace SPLauncher
             Put(options,Encoding.UTF8.GetBytes("{\"enabled\":false,\"upscaler\":3,\"preset\":2}"));
             saved=SavedGraphics.Read(data,installed);
             Assert(saved.Lighting=="Off" && saved.Scaling=="DLSS RR · Performance","Saved lighting and upscaling are independent");
+            foreach(var version in new[]{new Version(1,0),new Version(1,1),new Version(1,2),new Version(2,5),new Version(2,6),new Version(2,7)})
+            {
+                spg.Number=version;
+                Assert(BetaResults.Verified(installed) && SavedGraphics.Read(data,installed).Scaling=="DLSS RR · Performance",
+                    "Standalone settings and trial "+version);
+            }
+            foreach(var version in new[]{null,new Version(0,9),new Version(2,4),new Version(3,0)})
+            {
+                spg.Number=version;
+                Assert(!BetaResults.Verified(installed) && SavedGraphics.Read(data,installed).Lighting=="Unverified",
+                    "Reject unknown trial "+version);
+            }
+            spg.Number=new Version(1,2);
+            Assert(!BetaResults.Verified(new[]{spg,new Mod{Id=spg.Id,Enabled=true,Reason="Duplicate"}}),
+                "Never start trials with a duplicate registration");
             Put(options,Encoding.UTF8.GetBytes("{\"quality\":"));
             Assert(SavedGraphics.Read(data,installed).Lighting=="Unknown","Partial graphics file safely ignored");
             Put(Path.Combine("SPGraphics","spgraphics.cfg"),Encoding.UTF8.GetBytes("enabled = off\npercent = 230"));
@@ -402,7 +417,7 @@ namespace SPLauncher
                         if(args.Contains("--beta-preview"))
                         {
                             w.mods.Clear();
-                            w.mods.Add(new Mod{Id="SPGraphics",Enabled=true,Number=new Version(2,5),Author="Segrene",Source="Local",FileName="SPGraphics.spmod"});
+                            w.mods.Add(new Mod{Id="SPGraphics",Enabled=true,Number=new Version(1,2),Author="Segrene",Source="Local",FileName="SPGraphics.spmod"});
                         }
                         w.section=0;w.Draw();await Task.Delay(450);
                         for(int i=0;i<6;i++)

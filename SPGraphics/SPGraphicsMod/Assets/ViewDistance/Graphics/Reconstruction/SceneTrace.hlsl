@@ -8,6 +8,7 @@ void WTMiss(inout WTHit hit)
     hit.normal = 0;
     hit.tint = 0;
     hit.motionKey = 0;
+    hit.receiver = 0;
     hit.roughness = 1;
     hit.emission = 0;
 }

@@ -74,9 +74,9 @@ internal sealed partial class DxrTerrain
         public readonly RayTracingAccelerationStructure scene;
         readonly Material material;
         readonly GameObject root;
-        public Geometry(Shader hit)
+        public Geometry(Shader hit,bool proxiesOnly=false)
         {
-            scene = new RayTracingAccelerationStructure(new RayTracingAccelerationStructure.RASSettings(
+            if(!proxiesOnly)scene = new RayTracingAccelerationStructure(new RayTracingAccelerationStructure.RASSettings(
                 RayTracingAccelerationStructure.ManagementMode.Manual,
                 RayTracingAccelerationStructure.RayTracingModeMask.Everything,-1));
             material = new Material(hit) { hideFlags=HideFlags.HideAndDontSave };
@@ -113,11 +113,11 @@ internal sealed partial class DxrTerrain
                 for(int i=0;i<flags.Length;i++)surfaces[i]=material;
             }
             renderer.sharedMaterials=surfaces;
-            scene.AddInstance(renderer,flags,false,false,suspended ? 0u : mask,tint);
+            scene?.AddInstance(renderer,flags,false,false,suspended ? 0u : mask,tint);
             return renderer;
         }
 
-        static RayTracingSubMeshFlags[] Flags(int count,uint mask,uint cutouts)
+        internal static RayTracingSubMeshFlags[] Flags(int count,uint mask,uint cutouts)
         {
             var flags=new RayTracingSubMeshFlags[count];
             for(int i=0;i<count;i++)
@@ -144,7 +144,7 @@ internal sealed partial class DxrTerrain
 
         public void Dispose()
         {
-            scene.Dispose();
+            scene?.Dispose();
             // A Terrain-to-Terrain restart may already have unloaded the scene.
             if (root)
             {
@@ -156,33 +156,48 @@ internal sealed partial class DxrTerrain
         }
     }
 
-    // One synchronous two-pixel read on first use only. An unsupported or stripped
+    internal bool PathPayload {get;private set;}
+
+    // One synchronous four-pixel read on first use only. An unsupported or stripped
     // hit/miss shader must not silently replace the heightfield with a black image.
     void Validate()
     {
         var previous = RenderTexture.active;
-        var check = Target(2,1,RenderTextureFormat.ARGBFloat,"WT DXR check");
+        var check = Target(4,1,RenderTextureFormat.ARGBFloat,"WT DXR check");
         var mesh = new Mesh { name="WT validation triangle" };
-        var cpu = new Texture2D(2,1,TextureFormat.RGBAFloat,false,true);
+        var cpu = new Texture2D(4,1,TextureFormat.RGBAFloat,false,true);
+        var probe=new Material(hit){hideFlags=HideFlags.HideAndDontSave};
         try
         {
             mesh.vertices = new[]{new Vector3(-1,0.5f,-1),new Vector3(0,0.5f,1),new Vector3(1,0.5f,-1)};
             mesh.triangles = new[]{0,1,2};
-            mesh.RecalculateNormals();
+            var normal=new Vector3(.28f,.96f,0);
+            mesh.normals=new[]{normal,normal,normal};
+            probe.SetVector("_WTMaterial",new Vector4(1,0,0,0));
+            probe.SetVector("_WTEmission",new Vector4(1,0,0,0));
+            probe.SetVector("_WTReceiver",new Vector4(6,14,.35f,0));
+            probe.SetFloat("_WTGloss",.87f);
             using (var geo = new Geometry(hit))
             {
-                geo.Add(mesh,Vector3.zero,Quaternion.identity,Vector3.one);
+                geo.Add(mesh,Vector3.zero,Quaternion.identity,Vector3.one,1,MovingId|502u,new[]{probe});
                 geo.Bind(shader,check);
                 RenderTexture.active = check;
                 GL.Clear(false,true,Color.clear);
                 RenderTexture.active = previous;
-                shader.Dispatch("WTValidate",2,1,1);
+                shader.Dispatch("WTValidate",4,1,1);
                 RenderTexture.active = check;
-                cpu.ReadPixels(new Rect(0,0,2,1),0,0);
+                cpu.ReadPixels(new Rect(0,0,4,1),0,0);
                 Color a = cpu.GetPixel(0,0), b = cpu.GetPixel(1,0);
                 if (!(Mathf.Abs(a.r-4.5f)<0.001f && a.b>0.99f && b.r==-1f))
                     throw new InvalidOperationException("Invalid triangle hit/miss: " + a + " / " + b);
                 validated = true;
+                var info=cpu.GetPixel(2,0);
+                var values=cpu.GetPixel(3,0);
+                PathPayload=info.r==6 && info.g==14 && Mathf.Abs(info.b-.35f)<.0001f && info.a==502 &&
+                    Mathf.Abs(values.r-1)<.001f && Mathf.Abs(values.g-.96f)<.001f &&
+                    values.b>.999f && Mathf.Abs(values.a-.13f)<.001f;
+                Debug.Log("[SPGraphics] Unified payload="+PathPayload+" receiver="+info.ToString("F5")+
+                    " emission, shading, face, roughness="+values.ToString("F5"));
                 Debug.Log("[WT DXR] triangle hit=" + a.r + " normalY=" + a.b + " miss=" + b.r);
             }
         }
@@ -190,6 +205,7 @@ internal sealed partial class DxrTerrain
         {
             RenderTexture.active = previous;
             TerrainLighting.ReleaseResource(cpu);
+            TerrainLighting.ReleaseResource(probe);
             TerrainLighting.ReleaseResource(mesh);
             check.Release();
             TerrainLighting.ReleaseResource(check);
@@ -200,7 +216,8 @@ internal sealed partial class DxrTerrain
     {
         public Mesh mesh;
         public MeshFilter filter;
-        public MeshRenderer source;
+        public Renderer source;
+        public SkinPose skin;
         public bool mobile,beacon,fixture,masked;
         public uint tint, opaqueMask, cutouts;
         public int triangles;
@@ -408,6 +425,8 @@ internal sealed partial class DxrTerrain
                 tint=mobile || small ? sceneGeometry.FirstTint(r,traceSlots,opaqueMask) : 0,
                 distance=distance });
         }
+        knownSkins.Clear();
+        if(includeLive)ScanSkins(eye,mask,true);
         traceSlots.Clear();
         FinishWatch(eye);
         candidates.Sort((a,b)=>a.distance.CompareTo(b.distance));
@@ -434,7 +453,7 @@ internal sealed partial class DxrTerrain
         {
             Entry entry;
             previous.TryGetValue(c.source,out entry);
-            bool deforming=c.source.rayTracingMode==RayTracingMode.DynamicGeometry ||
+            bool deforming=c.skin!=null || c.source.rayTracingMode==RayTracingMode.DynamicGeometry ||
                 (entry!=null && entry.mesh==c.mesh && (entry.deforming || !entry.meshBounds.Equals(c.mesh.bounds)));
             var shape=shapes.Watch(c.mesh,entry!=null && entry.mesh==c.mesh ? entry.shape : null,!c.mobile && !deforming);
             deforming|=shape!=null && shape.promoted;
@@ -482,6 +501,7 @@ internal sealed partial class DxrTerrain
                 entry.RecordLayout(c.mesh,c.triangles);
                 Created++;
             }
+            entry.skin=c.skin;
             entry.shape=shape;
             sceneGeometry.TrackEntry(entry);
             entries.Add(entry);
@@ -489,6 +509,7 @@ internal sealed partial class DxrTerrain
             if (c.mobile) mobile++;
         }
         foreach (var stale in previous.Values) Retire(stale);
+        TrimSkins();
         sceneGeometry.TrimBindings();
         previous.Clear();
         candidates.Clear();
@@ -638,6 +659,9 @@ internal sealed partial class DxrTerrain
 
     void ReleaseResources(bool keepEmpty)
     {
+        ClearMist();
+        mistCamera=null;
+        mistFrame=-1;
         if(!keepEmpty)empty=false;
         Active=false;
         SurfaceSlots=0;

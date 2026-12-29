@@ -22,6 +22,11 @@ Shader "Hidden/SPGraphics/TerrainHit"
         [HideInInspector] _RunwayTaxiTint ("Projection", Vector) = (0,0,0,0)
         _WTGloss ("Smoothness", Float) = 0.32
         _WTReceiver ("Reflection probe assignment", Vector) = (0,0,0,0)
+        _PTLand ("Inverse terrain size and control texel", Vector) = (0,0,0,0)
+        _PTLayer0 ("Land layer 0", Vector) = (0,0,0,0)
+        _PTLayer1 ("Land layer 1", Vector) = (0,0,0,0)
+        _PTLayer2 ("Land layer 2", Vector) = (0,0,0,0)
+        _PTLayer3 ("Land layer 3", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -44,6 +49,7 @@ Shader "Hidden/SPGraphics/TerrainHit"
             float4 _WTBaseTint, _WTEmission, _WTUV, _WTMaterial, _WTClip;
             float _WTGloss;
             float4 _WTReceiver;
+            float4 _PTLand, _PTLayer0, _PTLayer1, _PTLayer2, _PTLayer3;
             float4 _WTCoating, _WTAnchor;
 
             // Match the authored bay grid at the actual hit. No derivatives
@@ -153,9 +159,13 @@ Shader "Hidden/SPGraphics/TerrainHit"
                 hit.tint = InstanceID();
                 // Strip the mobile tag before decoding the material. Slot
                 // 513 means uniform RGB, which occupies all remaining bits.
-                bool requestNormal=hit.motionKey==SPGRequestShadingNormal;
+                bool photo=hit.motionKey==SPGRequestPhoto;
+                bool pane=hit.motionKey==SPGRequestPane;
+                bool unified=hit.motionKey==SPGRequestUnified;
+                bool requestNormal=hit.motionKey==SPGRequestShadingNormal || photo || pane || unified;
                 hit.motionKey=(hit.tint & (1u<<23))==0 ? 0u :
                     (hit.tint & (1u<<21))!=0 ? 513u : hit.tint & 1023u;
+                if(unified)hit.receiver=PackReceiver(hit.motionKey,_WTReceiver.xyz);
                 // A reflection receiver does not need a temporal motion key.
                 // Only that query asks for a shading normal. Keep the actual
                 // face in the same payload for ray bias and edge rejection.
@@ -176,6 +186,15 @@ Shader "Hidden/SPGraphics/TerrainHit"
                         hit.motionKey=SurfaceFaceKey(hit.normal);
                         hit.normal=shading;
                     }
+                }
+                if(pane)
+                {
+                    float3 tint=_WTBaseTint.rgb;
+                    if(_WTMaterial.y>0)
+                        tint*=_WTPartColour.SampleLevel(sampler_WTPartColour,SurfaceUV(tri,attributes.barycentrics),0).rgb;
+                    // Pane-only query. Store optical depth at normal incidence.
+                    hit.emission=_WTBaseTint.a*(.25+2*(1-saturate(tint)));
+                    return;
                 }
                 hit.tint &= ~(1u<<23);
                 hit.emission=0;
@@ -278,7 +297,23 @@ Shader "Hidden/SPGraphics/TerrainHit"
                 // The raster camera already owns the receiver's emission.
                 // For this primary query only, return its probe assignment
                 // in the unused field. Secondary rays still carry emission.
-                if(requestNormal)hit.emission=_WTReceiver.xyz;
+                if(requestNormal && !photo && !unified)hit.emission=_WTReceiver.xyz;
+                if(photo && _PTLand.x>0)
+                {
+                    // Heightfield vertices are in terrain-local metres. Sample
+                    // the unlit layer textures, never the irradiance cache.
+                    float2 p=(ObjectRayOrigin()+ObjectRayDirection()*RayTCurrent()).xz;
+                    float2 uv=saturate(p*_PTLand.xy)*(1-_PTLand.zw)+.5*_PTLand.zw;
+                    float4 w=_WTPartColour.SampleLevel(sampler_WTPartColour,uv,0);
+                    float level=max(0,log2(max(hit.distance,1)/110));
+                    float3 c=w.x*_WTPartMetallic.SampleLevel(sampler_WTPartMetallic,p*_PTLayer0.xy+_PTLayer0.zw,level).rgb
+                           + w.y*_WTAlbedo.SampleLevel(sampler_WTAlbedo,p*_PTLayer1.xy+_PTLayer1.zw,level).rgb
+                           + w.z*_WTMetal.SampleLevel(sampler_WTMetal,p*_PTLayer2.xy+_PTLayer2.zw,level).rgb
+                           + w.w*_WTGlow.SampleLevel(sampler_WTGlow,p*_PTLayer3.xy+_PTLayer3.zw,level).rgb;
+                    uint3 rgb=(uint3)round(pow(saturate(c),1/2.2)*127);
+                    hit.tint=(1u<<21)|(rgb.r<<14)|(rgb.g<<7)|rgb.b;
+                    hit.roughness=.94;
+                }
             }
             ENDHLSL
         }

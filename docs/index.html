@@ -258,27 +258,30 @@
 
     <section class="feature" id="spgraphics" aria-labelledby="spgraphics-title">
       <div class="section-head">
-        <h2 id="spgraphics-title">SPGraphics 1.0</h2>
+        <h2 id="spgraphics-title">SPGraphics 1.2</h2>
         <span class="tag first">Windows x64 · SimplePlanes 1</span>
       </div>
       <a class="visual" href="images/spgraphics-1.0-rt.png" aria-label="Open the original 4K in-game screenshot">
         <img src="images/spgraphics-1.0-rt.png" width="3840" height="2160" fetchpriority="high" alt="A jet above the coast. Its polished wing reflects the tail fin, green stripe and red light.">
       </a>
-      <p class="caption">Look for the red light and green stripe reflected in the wing. Captured in flight with polished paint and DX12 ray tracing. <a href="images/spgraphics-1.0-rt.png">View in 4K</a></p>
+      <p class="caption">The wing reflects the red light and green stripe on the tail. DX12 screenshot from the SPGraphics 1.0 release. <a href="images/spgraphics-1.0-rt.png">View in 4K</a></p>
       <div class="links">
-        <a class="btn primary" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPGraphics-1.0-win64.zip">Download SPGraphics 1.0</a>
-        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPLauncher-0.3-win64.zip">SPLauncher 0.3 · Optional</a>
-        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0">Install &amp; troubleshooting</a>
+        <a class="btn primary" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/SPGraphics-1.2-win64.zip">Download SPGraphics 1.2</a>
+        <a class="btn" href="https://steamcommunity.com/sharedfiles/filedetails/?id=3864190617">Steam Workshop</a>
+        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/SPLauncher-0.4-win64.zip">SPLauncher 0.4 · Optional</a>
+        <a class="btn" href="https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.2">Install &amp; troubleshooting</a>
       </div>
-      <p>Extend view distance and update lighting and materials with the included Vanilla Enhanced pack. Disable ViewDistance before flying. <strong>Ray tracing is off by default.</strong> On a DXR-capable GPU, choose DX12 in SPLauncher or add <code>-force-d3d12</code> in Steam, then enable hardware rays and opaque RT reflections under <strong>F8 → SPGraphics</strong>.</p>
-      <p class="note">Tested on one RTX 3090 system. Other hardware may show visual glitches or crashes. To switch back to DX11, use <code>-force-d3d11</code>.</p>
+      <p>Extend view distance, update materials with Vanilla Enhanced and adjust bloom, lens flare, grain and colour in flight. With desktop DX12 and hardware ray tracing, use <strong>F8 → SPGraphics → Photo</strong> to capture a paused flight or a designer preview at up to 1080p and 256 samples per pixel. 4K capture and real-time Unified PT are experimental.</p>
+      <p><strong>Start with Native output.</strong> Disable ViewDistance and enable one copy of SPGraphics. Ray tracing starts off. On a DXR-capable GPU, select DX12 in the launcher or add <code>-force-d3d12</code> in Steam. Turn on hardware rays under <strong>Lighting</strong>, then try opaque RT reflections. With Tides linked, use its Ultra lighting controls for hardware rays.</p>
+      <p>The Windows ZIP includes the optional FSR 3.1 plug-in and AMD runtime. Workshop users can get both DLLs from the ZIP. Supported systems can use Unity DLSS Super Resolution with the plug-in installed. The Ray Reconstruction bridge is excluded.</p>
+      <p class="note">Tested on one RTX 3090 system. Visual issues and crashes are possible. FSR can leave trails on high-contrast edges. Try Native output or switch back to DX11.</p>
     </section>
 
     <div class="section-head" id="mods">
       <h2>Other mods</h2>
       <button class="btn" type="button" id="motion" hidden>Play previews</button>
     </div>
-    <p class="lead">Select a preview to enlarge it. Animations play in HD here and Full HD when enlarged. For the weather radar shown in the clips, enable FlightHUD and WutheringWinds together.</p>
+    <p class="lead">Winds and Tides each work on their own. Press F8 in flight to change settings. Enable both mods to let the weather drive the sea, or pair Winds with FlightHUD for weather radar. Select a preview to enlarge it.</p>
     <div class="grid">
       <article class="card">
         <a class="visual" href="images/wutheringwinds-fhd.webp" data-hd="images/wutheringwinds.webp" aria-label="Enlarge WutheringWinds preview">
@@ -287,12 +290,12 @@
         <div class="card-body">
           <div class="card-head">
             <h3 class="card-title">WutheringWinds</h3>
-            <span class="tag">v1.1 · Weather</span>
+            <span class="tag">v1.13 · Weather</span>
           </div>
-          <p>Choose from 16 weather presets, from sea fog to towering thunderstorms. Fly through gusts and heavy rain, or test your instruments against lightning strikes.</p>
+          <p>Fly through layered storm clouds, heavy rain and gusts. Try Ultra clouds for sun shafts and rainbows. SPGraphics adds local lighting in rain and mist, with shadows on supported DXR systems.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringWinds.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/WutheringWinds-1.13-win64.zip">Windows ZIP</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/WutheringWinds">Source</a>
           </div>
         </div>
@@ -304,12 +307,12 @@
         <div class="card-body">
           <div class="card-head">
             <h3 class="card-title">WutheringTides</h3>
-            <span class="tag">v1.1 · Ocean</span>
+            <span class="tag">v1.18 · Ocean</span>
           </div>
-          <p>Skim rolling waves and whitecaps or land on a pitching carrier deck. Link the ocean to WutheringWinds so waves follow the wind and storm clouds darken the water.</p>
+          <p>Skim whitecaps or land on a pitching carrier deck. Ultra includes screen-space reflections on desktop. SPGraphics adds terrain lighting, ray-traced water reflections and moving sunlight patterns in the shallows.</p>
           <div class="card-foot">
             <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015">Workshop</a>
-            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringTides.spmod">.spmod</a>
+            <a href="https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/WutheringTides-1.18-win64.zip">Windows ZIP</a>
             <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/WutheringTides">Source</a>
           </div>
         </div>
@@ -389,7 +392,7 @@
 
     <h2>Build from source</h2>
     <div class="box">
-      <p style="margin-top:0;">Windows build guides for <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/SPGraphics">SPGraphics 1.0</a>, the <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/SPGraphics/Native">optional FSR bridge</a> and <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/SPLauncher">SPLauncher 0.3</a>.</p>
+      <p style="margin-top:0;">Windows build guides for <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/SPGraphics">SPGraphics 1.2</a>, the <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/SPGraphics/Native">optional FSR bridge</a> and <a href="https://github.com/Segrene/SP1-Segrds-Mod/tree/main/SPLauncher">SPLauncher 0.4</a>.</p>
       <p style="margin:0;color:var(--muted);">For the six other Unity mods, use the steps below. Import the proprietary Jundroo ModTools locally in each project.</p>
       <ul>
         <li><strong>SimplePlanes 1 (PC / Steam)</strong> — import the official <code>SimplePlanes ModTools</code> <code>.unitypackage</code> from your game's <code>ModTools</code> folder into each Unity project.</li>
@@ -403,7 +406,7 @@ unity run "AceCamera\AceCameraMod"       --editor-version 2022.3.9f1 -- -execute
 unity run "FlightHUD\FlightHudMod"       --editor-version 2022.3.9f1 -- -executeMethod FlightHudBatch.SetupAndBuild
 unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -executeMethod RefModelBatch.BuildMod
 unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -executeMethod ViewDistanceBatch.BuildMod</code></pre>
-      <p class="note"><strong>Manual install for the six projects</strong> · Copy each <code>.spmod</code> into <code>%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\</code> and enable it in the in-game Mods menu.</p>
+      <p class="note"><strong>Manual installation</strong> · Close the game. Copy each <code>.spmod</code> and any matching <code>.spmod-info</code> into <code>%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\</code>. Enable one copy of each mod and restart.</p>
     </div>
 
     <footer>

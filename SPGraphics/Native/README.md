@@ -1,6 +1,6 @@
 # SPGTemporal for FSR 3.1
 
-Optional Windows x64 plug-in for the desktop DX12 path in SPGraphics 1.0. This is the FSR-only build used by the public add-on. It accepts the 256-byte packet from [TemporalBridge.cs](../SPGraphicsMod/Assets/ViewDistance/Graphics/Reconstruction/TemporalBridge.cs). The plug-in loads the signed FidelityFX runtime from its own directory.
+Optional Windows x64 plug-in for desktop DX12 in SPGraphics 1.2. The [SPGraphics ZIP](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/SPGraphics-1.2-win64.zip) includes the FSR-only build and the signed AMD runtime. Steam Workshop installs only the mod. This plug-in accepts the 256-byte packet from [TemporalBridge.cs](../SPGraphicsMod/Assets/ViewDistance/Graphics/Reconstruction/TemporalBridge.cs) and loads the FidelityFX runtime from its own directory.
 
 ## Build
 
@@ -18,4 +18,6 @@ The build writes `SPGraphics/Native/Build/SPGTemporal.dll` and a `Licenses` fold
 
 Close the game. Back up any prior plug-in. Copy `SPGTemporal.dll` and the official [amd_fidelityfx_dx12.dll](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v1.1.4/PrebuiltSignedDLL/amd_fidelityfx_dx12.dll) to `SimplePlanes_Data\Plugins\x86_64` under the SimplePlanes installation. Verify the AMD signature. Leave game-owned files intact. Launch with `-force-d3d12` and check **F8 → SPGraphics → Output → World output** after choosing FSR 3.1.
 
-For desktop DLSS SR, close the game and take this plug-in out of the game directory first. SPGraphics 1.0 gives a connected DX12 bridge priority. The public bridge does not implement DLSS RR or VR DLSS. See [third-party notices](../THIRD_PARTY.md).
+The 1.2 plug-in reports its FSR capability to the mod. On supported systems, leave it installed when switching to Unity's desktop DLSS Super Resolution. The public bridge does not implement DLSS Ray Reconstruction or VR DLSS. See [third-party notices](../THIRD_PARTY.md).
+
+To trace plug-in startup and shutdown, set `SPG_TEMPORAL_TRACE=1` in the environment of the game process before launch. The plug-in creates a unique `SPGTemporal-*.log` in the Windows temporary folder. Leave the variable unset for normal use.

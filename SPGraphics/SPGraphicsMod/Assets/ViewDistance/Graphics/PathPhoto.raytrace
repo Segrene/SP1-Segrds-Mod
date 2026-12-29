@@ -1,0 +1,394 @@
+#pragma max_recursion_depth 1
+#include "Reconstruction/SceneTrace.hlsl"
+#include "SurfaceRay.hlsl"
+#include "ThinGlass.hlsl"
+#include "RayLights.hlsl"
+
+// Fixed camera and immutable scene. One writer per pixel, linear HDR sum + count.
+// All coordinates are relative to the same centre as the active RTAS.
+RWStructuredBuffer<float4> _PTSum;
+Texture2D<float4> _PTEnvironment;
+Texture2D<float4> _PTAtmosphere;
+SamplerState sampler_PTAtmosphere;
+RWTexture2D<float> _PTStillRange;
+SamplerState sampler_PTEnvironment;
+float4 _PTEye, _PTX, _PTY, _PTZ; // eye.w = ray range, z.w = minimum offset
+float4 _PTSun, _PTBeam; // unit axis + cone cosine, disk radiance
+float4 _PTLens; // iris radius (m), focus distance (m), near clip, studio floor roughness
+float4 _PTFloor; // linear reflectance and camera-relative floor height
+float4 _PTFill; // studio fill direction and irradiance
+float4 _PTBatch; // total samples, samples per slice, scattering limit, sequence
+float4 _PTProgress; // absolute ordinal, persistent sum, visibility offset, atmosphere
+
+static const float InvPi = 0.31830988618;
+
+uint Scramble(uint x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    return x ^ (x >> 16);
+}
+
+float Shift(inout uint rng)
+{
+    rng += 0x9e3779b9u;
+    return (Scramble(rng) >> 9) * (1.0 / 8388608.0);
+}
+
+// Cranley-Patterson rotations of a two-dimensional Hammersley set.
+// Use a new permutation per pair, always based on the absolute ordinal.
+// UI sample counts are powers of two, so an odd stride visits each once.
+float2 Pair(inout uint rng, uint ordinal)
+{
+    rng+=0x9e3779b9u;
+    uint scramble=Scramble(rng);
+    uint i=((scramble|1u)*ordinal+(scramble>>16)) & ((uint)_PTBatch.x-1u);
+    float x=Shift(rng);
+    float y=Shift(rng);
+    return frac(float2(i/_PTBatch.x,reversebits(i)*(1.0/4294967296.0))+float2(x,y));
+}
+
+float3 Around(float3 n, float cosine, float turn)
+{
+    float3 t = normalize(cross(abs(n.z)<0.9 ? float3(0,0,1) : float3(1,0,0),n));
+    float s,c;
+    sincos(6.283185307 * turn,s,c);
+    return n*cosine + (t*c + cross(n,t)*s)*sqrt(saturate(1-cosine*cosine));
+}
+
+float Edge(float u)
+{
+    float t = 1-saturate(u);
+    return t*t*t*t*t;
+}
+
+float G1(float cosine, float a2)
+{
+    return 2*cosine / max(1e-8,cosine + sqrt(a2 + (1-a2)*cosine*cosine));
+}
+
+#include "VisibleNormal.hlsl"
+float3 Environment(float3 ray)
+{
+    float2 uv=float2(atan2(ray.z,ray.x)*.159154943+.5,asin(clamp(ray.y,-1,1))*InvPi+.5);
+    return _PTEnvironment.SampleLevel(sampler_PTEnvironment,uv,0).rgb;
+}
+
+// Evaluate the BSDF times the receiver cosine for explicit disk sampling.
+// Ideal mirrors see the disk on a traced miss instead.
+float3 Direct(float3 n, float3 v, float3 l, float3 kd, float3 f0, float a2, bool ideal)
+{
+    float nv = saturate(dot(n,v)), nl = saturate(dot(n,l));
+    float3 d = kd * ((1-Edge(nl))*InvPi*nl);
+    if (ideal || nl<=0) return d;
+    float3 h = normalize(v+l);
+    float nh = saturate(dot(n,h));
+    float k = 1+(a2-1)*nh*nh;
+    float3 f = lerp(f0,1,Edge(dot(v,h)));
+    return d + f * (a2*InvPi*G1(nv,a2)*G1(nl,a2) / max(1e-12,4*nv*k*k));
+}
+
+#include "PhotoSea.hlsl"
+
+float3 Path(uint2 id, uint2 dim, uint index, uint sampleIndex, float4 cameraAir)
+{
+    uint rng = Scramble(index ^ Scramble((uint)_PTBatch.w));
+    float2 uv = (float2(id)+Pair(rng,sampleIndex))*2/float2(dim)-1;
+    float3 d = _PTZ.xyz + _PTX.xyz*uv.x + _PTY.xyz*uv.y;
+    float3 ray = normalize(d);
+    float3 offset = 0;
+    if (_PTLens.x>0)
+    {
+        float2 lens=Pair(rng,sampleIndex);
+        float radius = _PTLens.x*sqrt(lens.x);
+        float sn,cs;
+        sincos(6.283185307*lens.y,sn,cs);
+        offset = radius*(normalize(_PTX.xyz)*cs + normalize(_PTY.xyz)*sn);
+        ray = normalize(d*_PTLens.y-offset);
+    }
+    float3 origin = _PTEye.xyz+offset, local = _SPGRelativeEye.xyz+offset;
+    float3 weight = 1, sum = 0;
+    bool disk = any(_PTBeam.rgb>0) && _PTSun.w<1;
+    bool includeDisk = true;
+    bool crossedSea = false;
+    uint maxScatter = min(4u,(uint)_PTBatch.z);
+    float epsilon = _PTLens.z/max(.0001,abs(dot(ray,normalize(cross(_PTX.xyz,_PTY.xyz)))));
+    [loop]
+    for (uint depth=0; depth<=maxScatter; ++depth)
+    {
+        bool moving;
+        WTHit hit = SurfaceInterval(origin,local,ray,epsilon,_PTEye.w,SPGRequestPhoto,true,moving);
+        // Specular interfaces use a separate sequence so activating glass
+        // cannot perturb a path that never intersects a pane.
+        [branch] if(_SPGGlassEye.w>0)
+        {
+            uint gp=Scramble(index^Scramble((uint)_PTBatch.w+depth+12943u));
+            [loop] for(uint k=0;k<4;k++)
+            {
+                float3 eyeSpace=local-_SPGRelativeEye.xyz;
+                WTHit pane=GlassInterval(eyeSpace,ray,epsilon,hit.distance>0?hit.distance:_PTEye.w);
+                if(pane.distance<=0)break;
+                float3 transmission,shift;
+                float f=GlassResponse(pane,ray,transmission,shift);
+                float3 travel=pane.distance*ray;
+                if(Pair(gp,sampleIndex).x<f)
+                {
+                    // The eye image describes the transmitted ray, not
+                    // the reflected environment on the face of the glass.
+                    cameraAir=0;
+                    ray=reflect(ray,pane.normal);
+                    travel+=SurfaceFace(pane)*.002;
+                    includeDisk=true;
+                }
+                else
+                {
+                    weight*=transmission;
+                    travel+=shift;
+                }
+                origin+=travel;
+                local+=travel;
+                epsilon=.001;
+                hit=SurfaceInterval(origin,local,ray,epsilon,_PTEye.w,SPGRequestPhoto,true,moving);
+            }
+        }
+        if(depth==0 && _PTProgress.w>0)
+        {
+            // Attenuate the background only after crossing the near panes.
+            // A tinted canopy filters the cloud as well as the sky behind it.
+            sum+=weight*cameraAir.rgb;
+            weight*=saturate(1-cameraAir.a);
+            if(all(weight==0))break;
+        }
+        [branch] if(_PTSea.x>0 && !crossedSea && ray.y<0)
+        {
+            float3 nWater;
+            float t=WaterDistance(local-_SPGRelativeEye.xyz,ray,epsilon,hit.distance>0?hit.distance:_PTEye.w,nWater);
+            if(t>0)
+            {
+                float3 q=local-_SPGRelativeEye.xyz+t*ray;
+                if(dot(nWater,ray)>-.001)nWater=float3(0,1,0);
+                float f=.02+.98*Edge(dot(-ray,nWater));
+                sum+=weight*(1-f)*WaterBody(q,nWater,-ray);
+                // Continue the reflected path through the same frozen scene.
+                // A finite glint replaces a noisy subpixel point-sun reflection.
+                float3 sun=_SPGWaveFrame[2].xyz;
+                ray=reflect(ray,nWater);
+                float glare=pow(saturate(dot(ray,sun)),max(32,420-190*_SPGWaveFrame[1].z));
+                float3 lift=.006*nWater;
+                origin=_PTEye.xyz+q+lift;
+                local=_SPGRelativeEye.xyz+q+lift;
+                if(glare>.0001 && _SPGWaveFrame[2].w>0)
+                {
+                    bool shadow;
+                    if(SurfaceInterval(origin,local,sun,.01,_PTEye.w,0,false,shadow).distance<=0)
+                        sum+=weight*(.2+f)*glare*_SPGWaveFrame[3].rgb*_SPGWaveFrame[3].w;
+                }
+                epsilon=.004;
+                weight*=f;
+                crossedSea=true;
+                includeDisk=false;
+                if(depth==maxScatter)sum+=weight*Environment(ray);
+                continue;
+            }
+        }
+        // Only the optional studio has a floor. Intersect it analytically
+        // on both primary and indirect paths, in the same camera frame.
+        bool floorHit=false;
+        if (_PTLens.w>0 && ray.y < -1e-5)
+        {
+            float t = (_PTFloor.w-origin.y)/ray.y;
+            if (t>epsilon && t<_PTEye.w && (hit.distance<=0 || t<hit.distance))
+            {
+                hit=(WTHit)0;
+                hit.distance=t;
+                hit.normal=float3(0,1,0);
+                hit.roughness=_PTLens.w;
+                floorHit=true;
+                // The built-in backdrop blends out the floor near the horizon.
+                float floorWeight=smoothstep(0,.18,-ray.y);
+                sum+=weight*(1-floorWeight)*Environment(ray);
+                weight*=floorWeight;
+            }
+        }
+        if (hit.distance<=0)
+        {
+            float3 sky = Environment(ray);
+            if (disk && includeDisk && dot(ray,_PTSun.xyz)>=_PTSun.w) sky += _PTBeam.rgb;
+            sum += weight*sky;
+            break;
+        }
+        sum += weight*hit.emission;
+        if (depth==maxScatter) break;
+        float3 n = hit.normal, v = -ray;
+        float nv = saturate(dot(n,v));
+        if (nv<=1e-6) break;
+        float3 p = origin + hit.distance*ray;
+        local += hit.distance*ray;
+        float3 face=SurfaceFace(hit);
+        epsilon = max(_PTZ.w,SurfaceBias(moving ? local : p));
+        origin = p + epsilon*face;
+        local += epsilon*face;
+        float3 base = floorHit ? _PTFloor.rgb : saturate(Albedo(hit.tint));
+        float nm = saturate(NonMetal(hit.tint));
+        float3 kd = base * (nm * .96 * (1-Edge(nv)));
+        float3 f0 = lerp(base,.04,nm);
+        bool ideal = hit.roughness<=.025;
+        float a = max(.02,hit.roughness*hit.roughness);
+        float a2 = a*a;
+        [branch] if(_PTSea.y>0 && n.y<0)sum+=weight*WaterBeam(origin,local,n,epsilon);
+        if (disk)
+        {
+            float2 light = Pair(rng,sampleIndex);
+            float3 l = Around(_PTSun.xyz,lerp(1,_PTSun.w,light.x),light.y);
+            bool shadowMoving;
+            if (dot(face,l)>0 && dot(n,l)>0 &&
+                SurfaceInterval(origin,local,l,epsilon,_PTEye.w,0,false,shadowMoving).distance<=0)
+            {
+                float solidAngle = 6.283185307*(1-_PTSun.w);
+                sum += weight * GlassVisibility(local-_SPGRelativeEye.xyz,l,epsilon,_PTEye.w)
+                    * _PTBeam.rgb * solidAngle * Direct(n,v,l,kd,f0,a2,ideal);
+            }
+        }
+
+        if(_SPGLightParams.x>0)
+        {
+            // Independent rotations keep all BSDF and sunlight samples
+            // identical when comparing estimators or toggling lamps.
+            uint lp=Scramble(index^Scramble((uint)_PTBatch.w+depth+8791u));
+            float u=Pair(lp,sampleIndex).x;
+            float3 receiver=origin-_PTEye.xyz;
+            float reciprocal;
+            int chosen=SPGPickLamp(receiver,n,u,reciprocal);
+            bool allLamps=_SPGLightParams.y==2;
+            uint count=allLamps?(uint)_SPGLightParams.x:(chosen>=0?1:0);
+            [loop] for(uint j=0;j<count;j++)
+            {
+                float3 l;
+                float3 energy=SPGVisibleLamp(allLamps?j:(uint)chosen,receiver,origin,local,n,face,epsilon,l);
+                if(any(energy>0))sum+=weight*energy*Direct(n,v,l,kd,f0,a2,ideal)*(allLamps?1:reciprocal);
+            }
+        }
+
+        if (_PTFill.w>0 && dot(face,_PTFill.xyz)>0 && dot(n,_PTFill.xyz)>0)
+        {
+            bool fillMoving;
+            if(SurfaceInterval(origin,local,_PTFill.xyz,epsilon,_PTEye.w,0,false,fillMoving).distance<=0)
+                sum += weight*GlassVisibility(local-_SPGRelativeEye.xyz,_PTFill.xyz,epsilon,_PTEye.w)
+                    *_PTFill.w*Direct(n,v,_PTFill.xyz,kd,f0,a2,ideal);
+        }
+
+        // One sampled lobe per vertex. Each contribution includes its selection
+        // probability and directional PDF. No extra ambient or baked GI term.
+        float spec=dot(lerp(f0,1,Edge(nv)),float3(.2126,.7152,.0722));
+        float diff=dot(kd,float3(.2126,.7152,.0722));
+        float ps = diff>0 ? clamp(spec/(spec+diff),.1,.95) : 1;
+        float selector = Pair(rng,sampleIndex).x;
+        float2 u = Pair(rng,sampleIndex);
+        includeDisk = false;
+        if (selector<ps)
+        {
+            float3 h = ideal ? n : VisibleNormal(n,v,a,u);
+            float vh = dot(v,h);
+            if (vh<=0) break;
+            ray = reflect(-v,h);
+            float nl = dot(n,ray);
+            if (nl<=0) break;
+            weight *= lerp(f0,1,Edge(vh))/ps;
+            if (ideal) includeDisk = true;
+            else weight *= G1(nl,a2);
+        }
+        else
+        {
+            ray = Around(n,sqrt(1-u.x),u.y);
+            weight *= kd * ((1-Edge(dot(n,ray)))/(1-ps));
+        }
+        if (dot(face,ray)<=0 || !any(weight>0)) break;
+    }
+    return sum;
+}
+
+// Only the first slice writes these extra records. Visibility uses the
+// same frozen scene and aperture centre as the image, before display effects.
+void PhotoEmitter(uint index,uint offset)
+{
+    uint address=offset+2*index;
+    _PTSum[address]=0;
+    _PTSum[address+1]=0;
+    float3 dir,tint;
+    float reach;
+    bool sun=index==0;
+    if(sun)
+    {
+        dir=_PTSun.xyz;
+        tint=_PTBeam.rgb*(6.283185307*(1-_PTSun.w));
+        reach=_PTEye.w;
+    }
+    else
+    {
+        if(index>(uint)_SPGLightParams.x)return;
+        SPGLamp lamp=_SPGLights[index-1];
+        tint=SPGLampRadiance(lamp,0,dir,reach);
+        reach-=.09;
+    }
+    float luminance=max(tint.r,max(tint.g,tint.b));
+    float forward=dot(normalize(cross(_PTX.xyz,_PTY.xyz)),dir);
+    if(luminance<=.002 || forward<=.001)return;
+    float3 q=dir/forward-_PTZ.xyz;
+    float2 uv=.5+.5*float2(dot(q,_PTX.xyz)/dot(_PTX.xyz,_PTX.xyz),dot(q,_PTY.xyz)/dot(_PTY.xyz,_PTY.xyz));
+    if(any(uv<=0)||any(uv>=1))return;
+    float near=_PTLens.z/forward;
+    if(near>=reach || (_PTLens.w>0 && dir.y<0 && _PTFloor.w/dir.y<reach))return;
+    bool moving;
+    if(SurfaceInterval(_PTEye.xyz,_SPGRelativeEye.xyz,dir,near,reach,0,false,moving).distance>0)return;
+    float3 waterNormal;
+    if(_PTSea.x>0 && WaterDistance(0,dir,near,reach,waterNormal)>0)return;
+    tint*=GlassVisibility(0,dir,near,reach);
+    if(sun && _PTProgress.w>0)
+        tint*=saturate(1-_PTAtmosphere.SampleLevel(sampler_PTAtmosphere,uv,0).a);
+    luminance=max(tint.r,max(tint.g,tint.b));
+    if(luminance<=.002)return;
+    float edge=saturate(24*min(min(uv.x,uv.y),min(1-uv.x,1-uv.y)));
+    float power=(sun?1.45:.78)*sqrt(saturate(luminance))*edge;
+    _PTSum[address]=float4(uv,power,sun?1:.46);
+    _PTSum[address+1]=float4(tint/luminance,0);
+}
+
+// Centre-ray opaque range for a still. The eye, crop and near clip
+// match the photo, even where the world camera omits the near aircraft.
+[shader("raygeneration")]
+void PhotoRange()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    float2 uv=(float2(id)+.5)*2/DispatchRaysDimensions().xy-1;
+    float3 ray=normalize(_PTZ.xyz+_PTX.xyz*uv.x+_PTY.xyz*uv.y);
+    float near=_PTZ.w/max(.0001,abs(dot(ray,normalize(cross(_PTX.xyz,_PTY.xyz)))));
+    bool moving;
+    WTHit first=SurfaceInterval(_PTEye.xyz,_SPGRelativeEye.xyz,ray,near,_PTEye.w,0,true,moving);
+    float3 n;
+    float sea=WaterDistance(0,ray,near,first.distance>0?first.distance:_PTEye.w,n);
+    _PTStillRange[id]=sea>0 ? sea : max(0,first.distance);
+}
+
+[shader("raygeneration")]
+void SPGPhoto()
+{
+    uint2 id = DispatchRaysIndex().xy;
+    uint2 dim = DispatchRaysDimensions().xy;
+    uint index = id.x + dim.x*id.y;
+    uint slice = DispatchRaysIndex().z;
+    uint prior = (uint)_PTProgress.x+slice*(uint)_PTBatch.y;
+    if(_PTProgress.z>0 && prior==0 && index<=32)PhotoEmitter(index,(uint)_PTProgress.z);
+    uint count = min((uint)_PTBatch.x-prior,(uint)_PTBatch.y);
+    float4 total = 0;
+    if (_PTProgress.y>0 && prior>0) total=_PTSum[index];
+    // The immutable premultiplied camera volume uses the same orientation
+    // as the centre-ray range map. Read it once per batch.
+    float4 air=0;
+    if(_PTProgress.w>0)air=max(0,_PTAtmosphere.Load(int3(id,0)));
+    [loop]
+    for (uint i=0; i<min(16u,count); ++i)
+        total += float4(Path(id,dim,index,prior+i,air),1);
+    _PTSum[dim.x*dim.y*slice+index] = total;
+}

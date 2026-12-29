@@ -30,7 +30,18 @@ namespace SPLauncher
         {
             return scores.TryGetValue(mode,out var item)?double.Parse(item.fps,CultureInfo.InvariantCulture):0;
         }
-        internal static bool Separate(Mod m) {return m.Enabled && m.Id=="SPGraphics" && m.Reason==null && m.Number!=null && m.Number>=new Version(2,5);}
+        internal static bool Separate(Mod m)
+        {
+            // Standalone releases and integrated lab builds use separate
+            // numbering. Early 2.x prototypes lack the trial protocol.
+            return m.Enabled && m.Id=="SPGraphics" && m.Reason==null && m.Number!=null &&
+                (m.Number.Major==1 || (m.Number.Major==2 && m.Number.Minor>=5));
+        }
+        internal static bool Verified(IEnumerable<Mod> mods)
+        {
+            var enabled=mods.Where(m=>m.Enabled && m.Id=="SPGraphics").Take(2).ToArray();
+            return enabled.Length==1 && Separate(enabled[0]);
+        }
         internal static string Api(string mode)
         {
             if(!Modes.Contains(mode))throw new System.IO.InvalidDataException("Unknown beta profile");
@@ -113,14 +124,14 @@ namespace SPLauncher
             bool listed=mods.Any(m=>m.Enabled && m.Id=="SPGraphics");
             if(!listed && !beta.Any && beta.Active==null)return;
             bool conflict=mods.Any(m=>m.Enabled && m.Id=="ViewDistance");
-            bool verified=mods.Count(BetaResults.Separate)==1;
+            bool verified=BetaResults.Verified(mods);
             bool other=mods.Any(m=>m.Enabled && m.Id!="SPGraphics");
             string reason=conflict?"Disable ViewDistance in the game and restart before testing.":
-                !verified?"Enable a single verified SPGraphics 2.5 package. Check Mods for duplicate files or registration mismatches.":
+                !verified?"Enable one verified SPGraphics 1.x or 2.5+ development package. Check for duplicate files or registration mismatches.":
                 !gameInstalled?"Select the game folder in Settings to run comparisons.":"";
             string note=reason!=""?reason:other?"Other mods are enabled. For comparable results, run SPGraphics alone.":"";
             bool canLaunch=reason=="" && !running && !scanning;
-            var label=Row(T("SPGraphics",19,Bright,true),Pad(Badge("BETA"),10));
+            var label=Row(T("SPGraphics",19,Bright,true),Pad(Badge(verified?"v"+mods.First(BetaResults.Separate).VersionLabel:"CHECK"),10));
             var count=Mono(beta.Count+" / 3",13,beta.Count>0?Mint:Soft);
             var card=Stack(Across(label,Row(T(narrow?"Desktop":"Desktop benchmark",13,Soft),Pad(count,15))));
             if(note!="")card.Children.Add(Pad(Notice(note),0,10,0,2));

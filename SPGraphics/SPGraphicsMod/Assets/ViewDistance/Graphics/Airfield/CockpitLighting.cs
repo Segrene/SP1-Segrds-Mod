@@ -32,6 +32,7 @@ internal sealed class CockpitLighting
     readonly Vector4[] shellCentres=new Vector4[6],shellExtents=new Vector4[6];
     readonly RaycastHit[] shellHits=new RaycastHit[32];
     SPGraphics.Options cfg;
+    SPGraphics graphics;
     SPGContentPack.AircraftProfile profile;
     Camera world,near;
     ReflectionProbe[] probes;
@@ -86,7 +87,7 @@ internal sealed class CockpitLighting
                 }
                 Camera.onPreCull+=Prepare;
             }
-            cfg=options;sky=sun;
+            cfg=options;sky=sun;graphics=host;
             RequestGlowDepth();
         }
         catch(Exception e){Disable(e);}
@@ -302,7 +303,8 @@ internal sealed class CockpitLighting
                 cb.ReleaseTemporaryRT(Seeds);
             }
             if(cfg.cockpitGlass)
-                foreach(var p in panes)if(Within(p.r,cam))cb.DrawRenderer(p.r,glass,p.index,4);
+                foreach(var p in panes)
+                    if(Within(p.r,cam) && !graphics.UsesGlass(cam,p.r))cb.DrawRenderer(p.r,glass,p.index,4);
         }
         catch(Exception e){Disable(e);}
     }
@@ -323,6 +325,7 @@ internal sealed class CockpitLighting
         if(glass)Object.Destroy(glass);
         panes.Clear();texts.Clear();bulbs.Clear();dials.Clear();
         root=null;world=near=null;probes=null;glass=null;airframe=null;profile=null;airport=null;
+        graphics=null;
         lit=count=0;
     }
 }

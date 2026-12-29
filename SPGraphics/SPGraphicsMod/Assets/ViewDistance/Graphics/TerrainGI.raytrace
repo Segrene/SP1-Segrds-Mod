@@ -15,6 +15,13 @@ WTHit WTTrace(float3 p, float3 v, float radius)
 void WTValidate()
 {
     uint2 pixel = DispatchRaysIndex().xy;
+    if(pixel.x>=2)
+    {
+        WTHit primary=TraceInterval(float3(0,5,0),float3(0,-1,0),.01,10,1,SPGRequestUnified);
+        _WTResult[pixel]=pixel.x==2 ? float4(UnpackProbe(primary.receiver),primary.receiver&1023u) :
+            float4(primary.emission.r,primary.normal.y,SurfaceFace(primary).y,primary.roughness);
+        return;
+    }
     WTHit hit = WTTrace(float3(pixel.x*4, 5, 0),float3(0,-1,0),10);
     _WTResult[pixel] = float4(hit.distance,hit.normal);
 }
@@ -85,21 +92,7 @@ void WTIrradiance()
 // Rebinding one slot can overwrite a preceding dispatch's output on D3D12.
 RWTexture2D<float4> _WTLiveOut;
 RWTexture2D<float4> _WTLiveSurface;
-// A 24-bit integer is represented exactly by a float. Preserve linear depth
-// and the sun visibility channel used by the existing water composite.
-float Guide(float3 value)
-{
-    uint3 q=(uint3)round(saturate(value)*255);
-    return float(q.x|(q.y<<8)|(q.z<<16));
-}
-// The linked Tides shader reads RG directly. Keep depth and shadow
-// unchanged. Only mobile guides trade a few colour bits for a stable key.
-float MaterialGuide(float3 value,uint key)
-{
-    if(key==0)return Guide(value);
-    uint3 q=(uint3)round(saturate(value)*float3(31,31,15));
-    return -float((key<<14)|q.x|(q.y<<5)|(q.z<<10));
-}
+#include "PathGuide.hlsl"
 float3 _WTX, _WTY, _WTZ;
 float4 _SPGLiveNear;
 

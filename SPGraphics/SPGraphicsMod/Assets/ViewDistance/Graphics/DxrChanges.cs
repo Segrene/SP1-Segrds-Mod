@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 internal sealed partial class DxrTerrain
 {
     const int MaxHidden=256;
-    readonly List<MeshRenderer> hidden=new List<MeshRenderer>();
+    readonly List<Renderer> hidden=new List<Renderer>();
     readonly List<Candidate> incomplete=new List<Candidate>();
     Bounds watchBox;
     bool watchLive;
@@ -24,10 +24,12 @@ internal sealed partial class DxrTerrain
 
     // A pooled renderer may have changed parents since it was collected.
     // Only query the hierarchy when the two coverage tests disagree.
-    bool InWatchRange(MeshRenderer r,Vector3 eye)
+    bool InWatchRange(Renderer r,Vector3 eye)
     {
         var bounds=r.bounds;
         float distance=bounds.SqrDistance(eye);
+        if(r is SkinnedMeshRenderer)
+            return distance<=SkinRangeSquared && InRange(bounds,distance,true,watchLive,out _);
         bool inBox=bounds.Intersects(watchBox);
         bool scenery=Collectible(bounds,distance,false,inBox,out _);
         bool moving=Collectible(bounds,distance,true,inBox,out _);
@@ -38,11 +40,20 @@ internal sealed partial class DxrTerrain
     // Check the same world bounds and the same solid submeshes as Collect.
     // A zero-width mixed-topology mesh may have valid opaque triangles but
     // still cannot be registered. Do not request a refresh until it can.
-    bool ReadySolid(MeshRenderer r,MeshFilter filter,Vector3 eye,List<Material> slots=null)
+    bool ReadySolid(Renderer r,MeshFilter filter,Vector3 eye,List<Material> slots=null)
     {
         if(!InWatchRange(r,eye))return false;
-        if(!filter && !r.TryGetComponent<MeshFilter>(out filter))return false;
-        var mesh=filter.sharedMesh;
+        Mesh mesh;
+        if(r is SkinnedMeshRenderer skin)
+        {
+            mesh=skin.sharedMesh;
+            if(mesh && mesh.vertexCount>MaxSkinSize)return false;
+        }
+        else
+        {
+            if(!filter && !r.TryGetComponent<MeshFilter>(out filter))return false;
+            mesh=filter.sharedMesh;
+        }
         if(!ValidCandidateMesh(mesh))return false;
         if(slots==null)r.GetSharedMaterials(traceSlots);
         uint solids=OpaqueMask(slots??traceSlots,mesh.subMeshCount,out _,out _);
@@ -50,7 +61,7 @@ internal sealed partial class DxrTerrain
         return solids!=0 && TriangleCount(mesh,solids)>0;
     }
 
-    static float WatchDistance(MeshRenderer r,Vector3 eye)
+    static float WatchDistance(Renderer r,Vector3 eye)
     {
         var bounds=WatchBounds(r);
         return bounds.size.sqrMagnitude>0 ? bounds.SqrDistance(eye) : (r.transform.position-eye).sqrMagnitude;
@@ -122,7 +133,7 @@ internal sealed partial class DxrTerrain
         bool found=false;
         foreach(var entry in entries)
         {
-            if(!entry.source || entry.suspended)continue;
+            if(!entry.source || entry.suspended || entry.skin!=null)continue;
             if((entry.source.GetComponentInParent<Rigidbody>()!=null)!=entry.mobile)
             {
                 discoverAfter=now+.75f;
@@ -155,13 +166,14 @@ internal sealed partial class DxrTerrain
         }
         newRenderers.Clear();
         if(!found)found=ScanBeacons(eye,mask,false);
+        if(!found)found=ScanSkins(eye,mask,false);
         traceSlots.Clear();
         discoverAfter=now+Mathf.Clamp((Time.realtimeSinceStartup-now)*500f,.75f,2f);
         if(found)Dirty=true;
         return found;
     }
 
-    static bool Hidden(MeshRenderer r)
+    static bool Hidden(Renderer r)
     {
         return !r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy ||
             r.shadowCastingMode==ShadowCastingMode.ShadowsOnly;
@@ -169,10 +181,10 @@ internal sealed partial class DxrTerrain
 
     // A disabled renderer can report an empty world-space AABB. Use its
     // mesh only for coarse discovery until the renderer becomes visible.
-    static Bounds WatchBounds(MeshRenderer r)
+    static Bounds WatchBounds(Renderer r)
     {
         var bounds=r.bounds;
-        if(!Hidden(r))return bounds;
+        if(!Hidden(r) || r is SkinnedMeshRenderer)return bounds;
         var filter=r.GetComponent<MeshFilter>();
         if(!filter || !filter.sharedMesh)return bounds;
         var local=filter.sharedMesh.bounds;
@@ -184,7 +196,7 @@ internal sealed partial class DxrTerrain
             Mathf.Abs(m.m20)*size.x+Mathf.Abs(m.m21)*size.y+Mathf.Abs(m.m22)*size.z));
     }
 
-    void RememberHidden(MeshRenderer r)
+    void RememberHidden(Renderer r)
     {
         if(r && !hidden.Contains(r))hidden.Add(r);
     }
@@ -296,7 +308,7 @@ internal sealed partial class DxrTerrain
         struct Layout
         {
             public Entry entry;
-            public MeshRenderer owner;
+            public Renderer owner;
             public MeshFilter filter;
             public Mesh mesh;
             public int start,count,submeshes;
@@ -371,7 +383,7 @@ internal sealed partial class DxrTerrain
             excluded=0;
         }
 
-        public void Observe(MeshRenderer r,MeshFilter filter,Mesh mesh,List<Material> sources,bool mobile,bool deforming,bool skipped)
+        public void Observe(Renderer r,MeshFilter filter,Mesh mesh,List<Material> sources,bool mobile,bool deforming,bool skipped)
         {
             if(skipped && excluded++>=MaxHidden)return;
             slotStart=observed.Count;
@@ -489,7 +501,7 @@ internal sealed partial class DxrTerrain
                 bool hidden=Hidden(r);
                 if(!layout.excluded)
                 {
-                    if(!layout.mesh || !layout.filter)return false;
+                    if(!layout.mesh || (!layout.filter && layout.entry.skin==null))return false;
                     // A joint can start rotating after collection. Grow its
                     // proxy outside camera callbacks and keep the extra nodes
                     // when the joint passes through an aligned pose again.
@@ -498,7 +510,7 @@ internal sealed partial class DxrTerrain
                     {
                         if(!hidden)
                         {
-                            if((r.GetComponentInParent<Rigidbody>()!=null)!=layout.mobile)return false;
+                            if(layout.entry.skin==null && (r.GetComponentInParent<Rigidbody>()!=null)!=layout.mobile)return false;
                             owner.SyncTransform(layout.entry,localCentre);
                         }
                         SetHidden(layout.entry,hidden);
@@ -526,7 +538,11 @@ internal sealed partial class DxrTerrain
                     if(changed && owner.ReadySolid(r,filter,eye,sourceSlots))return false;
                     continue;
                 }
-                if(layout.filter.sharedMesh!=layout.mesh)
+                if(layout.entry.skin!=null)
+                {
+                    if(!layout.entry.skin.Sample() || r.bounds.SqrDistance(eye)>SkinRangeSquared)return false;
+                }
+                else if(layout.filter.sharedMesh!=layout.mesh)
                 {
                     if(!Rebind(owner,ref layout,layout.filter.sharedMesh,eye))return false;
                     layouts[index]=layout;

@@ -99,6 +99,8 @@ public class WaveFieldSolver
     public double CenterAbsZ { get { return centerAbsZ; } }
     public Vector4 RainFrame { get; private set; } // camera anchor modulo 256 m, drop phase
     public Vector4 RippleOffsets { get; private set; } // (nearU, nearV, farU, farV) in [0, 1)
+    public Vector4 MacroOffsets { get; private set; }
+    public Vector4 OffshoreOffsets { get; private set; }
     public Vector4 FoamOffsets { get; private set; }   // (foamU, foamV, windToX, windToZ)
 
     public Vector4[] ShaderWaveA { get { return shaderWaveA; } }
@@ -355,19 +357,29 @@ public class WaveFieldSolver
         foamScrollV = Wrap01(foamScrollV - (double)windToZ * (rippleSpeed * 0.42f) * dt);
 
         // Add fractional world-anchor offset so detail textures stay world-locked across camera movement
-        const double NearTileInv = 1.0 / 28.0;
+        const double NearTileInv = 1.0 / 26.0;
         const double FarTileInv = 1.0 / 112.0;
-        const double FoamTileInv = 1.0 / 46.0;
+        const double FoamTileInv = 1.0 / 22.0;
         float nearU = (float)Wrap01(centerAbsX * NearTileInv + rippleScrollU);
         float nearV = (float)Wrap01(centerAbsZ * NearTileInv + rippleScrollV);
-        float farU = (float)Wrap01(centerAbsX * FarTileInv - rippleScrollU * 0.6f);
-        float farV = (float)Wrap01(centerAbsZ * FarTileInv - rippleScrollV * 0.6f);
+        float farU = (float)Wrap01((centerAbsX * 0.8 - centerAbsZ * 0.6) * FarTileInv + rippleScrollV);
+        float farV = (float)Wrap01((centerAbsX * 0.6 + centerAbsZ * 0.8) * FarTileInv - rippleScrollU);
         float foamU = (float)Wrap01(centerAbsX * FoamTileInv + foamScrollU);
         float foamV = (float)Wrap01(centerAbsZ * FoamTileInv + foamScrollV);
 
         // Keep the impact pattern fixed in world space even during camera cuts.
         RainFrame = new Vector4((float)(centerAbsX % 256.0), (float)(centerAbsZ % 256.0),
             Mathf.Repeat(weather.SimTime * 1.5f, 256f), 0f);
+        // Rotate the absolute anchor exactly as the shader rotates its local coordinates.
+        MacroOffsets = new Vector4(
+            (float)Wrap01((-centerAbsX * 0.52 + centerAbsZ * 0.85) / 420.0),
+            (float)Wrap01((centerAbsX * 0.85 + centerAbsZ * 0.52) / 420.0),
+            (float)Wrap01((centerAbsX * 0.94 + centerAbsZ * 0.34) / 1570.0),
+            (float)Wrap01((centerAbsZ * 0.94 - centerAbsX * 0.34) / 1570.0));
+        OffshoreOffsets = new Vector4(
+            (float)Wrap01(centerAbsX / 6300.0), (float)Wrap01(centerAbsZ / 6300.0),
+            (float)Wrap01((centerAbsX * 0.72 - centerAbsZ * 0.69) / 2950.0),
+            (float)Wrap01((centerAbsZ * 0.72 + centerAbsX * 0.69) / 2950.0));
         RippleOffsets = new Vector4(nearU, nearV, farU, farV);
         FoamOffsets = new Vector4(foamU, foamV, windToX, windToZ);
     }

@@ -85,6 +85,17 @@ internal sealed class StockScene
         finally {ownsWater=false;water=null;nextWater=0;}
     }
 
+    internal Func<Vector3,bool,Color> Atmosphere(out Color radiance)
+    {
+        var e=environment?.GetValue(null,null);
+        var t=e!=null ? sky?.GetValue(e,null) as UnityEngine.Object : null;
+        if(!t)throw new InvalidOperationException("Sky unavailable");
+        var type=t.GetType();
+        radiance=((Color)type.GetProperty("LightColor",All).GetValue(t,null)).linear*
+            (float)type.GetProperty("LightIntensity",All).GetValue(t,null);
+        return (Func<Vector3,bool,Color>)Delegate.CreateDelegate(typeof(Func<Vector3,bool,Color>),t,"SampleAtmosphere");
+    }
+
     internal bool ReadOrigin(out Vector3 offset)
     {
         offset=Vector3.zero;

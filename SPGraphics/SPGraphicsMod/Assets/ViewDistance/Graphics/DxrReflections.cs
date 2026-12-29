@@ -24,6 +24,7 @@ internal sealed partial class DxrTerrain
         internal Material apply;
         internal CommandBuffer commands;
         internal RenderTexture depth, light, guide;
+        internal readonly PathView path=new PathView();
         internal int frame=-1;
         internal bool failed;
         internal long Bytes { get { return light && guide && depth ? 20L*light.width*light.height : 0L; } }
@@ -36,6 +37,7 @@ internal sealed partial class DxrTerrain
 
         internal void ReleaseTargets()
         {
+            path.Release();
             Free(ref depth);
             Free(ref light);
             Free(ref guide);
@@ -73,7 +75,7 @@ internal sealed partial class DxrTerrain
     readonly Plane[] surfaceFrustum=new Plane[6];
     bool reflectSurfaces;
 
-    // DXLab's original diagnostics describe the world view only.
+    // The original diagnostics describe the world view only.
     RenderTexture surfaceDepth { get { return worldSurfaces.depth; } }
     RenderTexture surfaceLight { get { return worldSurfaces.light; } }
     RenderTexture surfaceGuide { get { return worldSurfaces.guide; } }
@@ -249,6 +251,11 @@ internal sealed partial class DxrTerrain
 
     internal void BeginSurfaces(Camera cam)
     {
+        if(!unifiedRequested && cam==worldSurfaces.camera)
+        {
+            worldSurfaces.path.Release();
+            planeSurfaces.path.Release();
+        }
         if(cam==worldSurfaces.camera)worldSurfaces.Begin();
         if(cam==worldSurfaces.camera || cam==planeSurfaces.camera)planeSurfaces.Begin();
     }
@@ -270,12 +277,21 @@ internal sealed partial class DxrTerrain
             int width=target ? target.width : cam.pixelWidth;
             int height=target ? target.height : cam.pixelHeight;
             if(width<1 || height<1)return null;
+            bool unified=CanUnify(cfg) && (!near || worldSurfaces.path.frame==Time.frameCount);
             SurfaceSize(width,height,out int w,out int h);
+            if(unified && w*h>1280*720)
+            {
+                double scale=Math.Sqrt((1280d*720d)/(w*h));
+                w=Math.Max(1,(int)(w*scale));
+                h=Math.Max(1,(int)(h*scale));
+            }
+            if(!unified)view.path.Release();
             ResizeSurfaces(view,w,h);
             var input=new Vector4(width,height,1f/width,1f/height);
             var output=new Vector4(w,h,1f/w,1f/h);
             view.apply.SetVector("_SPGFull",input);
             view.apply.SetVector("_SPGGrid",output);
+            view.apply.SetFloat("_SPGUnified",unified?1:0);
             view.apply.SetVector("_WTX",x);
             view.apply.SetVector("_WTY",y);
             view.apply.SetVector("_WTZ",z);
@@ -290,7 +306,7 @@ internal sealed partial class DxrTerrain
             cmd.SetRenderTarget(view.guide);
             cmd.ClearRenderTarget(false,true,Color.clear);
             cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
-            var trace=near ? nearSurfaceRays : surfaceRays;
+            var trace=unified ? (near?nearUnifiedRays:unifiedRays) : (near?nearSurfaceRays:surfaceRays);
             cmd.SetRayTracingShaderPass(trace,"WTBounce");
             cmd.SetRayTracingAccelerationStructure(trace,"_WTScene",sceneGeometry.scene);
             if(!sceneGeometry.BindProbes(cmd,trace,cam.transform.position-eye,near))
@@ -319,7 +335,8 @@ internal sealed partial class DxrTerrain
             cmd.SetRayTracingTextureParam(trace,"_SPGWave",waves ? incident : atlas);
             cmd.SetRayTracingTextureParam(trace,"_SPGSurfaceOut",view.light);
             cmd.SetRayTracingTextureParam(trace,"_SPGGuideOut",view.guide);
-            cmd.DispatchRays(trace,near ? "SPGNearReflections" : "SPGSurfaceReflections",(uint)w,(uint)h,1,null);
+            if(unified)view.path.Dispatch(this,view,cfg,eye,x,y,z,sun,daylight,near);
+            else cmd.DispatchRays(trace,near ? "SPGNearReflections" : "SPGSurfaceReflections",(uint)w,(uint)h,1,null);
             // Negative source values can be clamped before blending on LDR
             // targets. Split the signed correction, preserving destination alpha.
             cmd.Blit(Texture2D.blackTexture,BuiltinRenderTextureType.CameraTarget,view.apply,2);
@@ -336,6 +353,7 @@ internal sealed partial class DxrTerrain
         catch(Exception ex)
         {
             cmd.Clear();
+            view.path.Release();
             view.failed=true;
             Debug.LogWarning("[SPGraphics] Unable to record opaque ray reflections"+
                 (near ? " on the near camera. " : ". ")+ex);

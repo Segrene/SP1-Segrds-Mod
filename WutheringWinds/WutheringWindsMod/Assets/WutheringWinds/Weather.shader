@@ -14,22 +14,25 @@ Shader "Hidden/WutheringWinds/Weather"
             CGPROGRAM
             #pragma vertex vertVol
             #pragma fragment march
+            #pragma multi_compile_local _ WW_MOTION
+            #pragma multi_compile_local _ WW_ULTRA
             #pragma multi_compile _ STEREO_INSTANCING_ON
             #pragma target 3.5
             #include "UnityCG.cginc"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
-            sampler3D _Noise;
-            float4 _RayX, _RayY, _RayZ, _Sun, _Light, _Shade;
+            #include "CloudDensity.cginc"
+            float4 _RayX, _RayY, _RayZ, _Light, _Shade;
             float4 _EyeRayX[2], _EyeRayY[2], _EyeRayZ[2], _EyePosOffset[2];
-            float4 _Deck, _Travel;
+            float4 _WWHead, _WWMotionEye;
             float4 _Cells[42], _Shape[42], _Flashes[42];
-            float4 _Banks, _BankEye, _SeaFog;
+            #include "CloudHorizon.cginc"
+            float4 _SeaFog;
             float _Veil;
             float _Darkness;
             int _Count, _Steps;
             float _Far;
 
-            #if defined(UNITY_STEREO_INSTANCING_ENABLED)
+            #if defined(UNITY_STEREO_INSTANCING_ENABLED) || defined(WW_MOTION)
             struct appdata_vol
             {
                 uint vid : SV_VertexID;
@@ -53,7 +56,15 @@ Shader "Hidden/WutheringWinds/Weather"
             v2f_vol vertVol(appdata_vol v)
             {
                 v2f_vol o;
-                #if defined(UNITY_STEREO_INSTANCING_ENABLED)
+                #if defined(WW_MOTION)
+                UNITY_INITIALIZE_OUTPUT(v2f_vol, o);
+                float2 uv = float2((v.vid << 1) & 2, v.vid & 2);
+                o.pos = float4(uv * 2 - 1, 0.5, 1);
+                #if UNITY_UV_STARTS_AT_TOP
+                o.pos.y = -o.pos.y;
+                #endif
+                o.uv = uv;
+                #elif defined(UNITY_STEREO_INSTANCING_ENABLED)
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_OUTPUT(v2f_vol, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
@@ -69,153 +80,164 @@ Shader "Hidden/WutheringWinds/Weather"
                 return o;
             }
 
-            float baseNoise(float3 p)
-            {
-                return tex3Dlod(_Noise, float4(p,0)).r;
-            }
+            #if defined(WW_ULTRA)
+            #include "WorldSun.cginc"
+            sampler2D _WWLightField;
+            float4 _SunEffects, _GapLight;
 
-            // A periodic, prefiltered field forms large billows. Displace and erode
-            // its perimeter at two smaller scales, preserving a dense interior.
-            float detail(float3 p)
-            {
-                float large = baseNoise(p);
-                float medium = baseNoise(p.zxy * 3.27 + large * 0.18);
-                float fine = baseNoise(p.yzx * 10.3 + medium * 0.24);
-                return large * 0.51 + medium * 0.31 + fine * 0.18;
-            }
+            #include "Aerial.cginc"
+            #include "RegionalWeather.cginc"
 
-            void scatter(inout float4 result, float optical, float height, float occlusion,
-                         float sunPhase, float glow, float distanceM)
-            {
-                float alpha = 1 - exp2(-optical);
-                float direct = exp2(-max(0,occlusion) * 4.0);
-                float3 light = lerp(_Shade.rgb, _Light.rgb, 0.25 * height + 0.68 * direct);
-                light += _Light.rgb * (direct * (0.13 + sunPhase)) + glow * float3(0.67,0.8,1);
-                float haze = 1 - exp2(-distanceM * 0.000066);
-                light = lerp(light, _Light.rgb * float3(0.68,0.8,0.93), haze * 0.76);
-                result += (1 - result.a) * alpha * float4(light,1);
-            }
+            int _SgLampCount;
+            float4 _SgLampPos[6], _SgLampCone[6], _SgLampFlux[6];
 
-            void deck(inout float4 result, float3 dir, float3 eyeOff, float limit, float phase, float jitter)
+            sampler2D _WWMistDepth;
+            float _WWMistSize;
+            sampler2D _WWPhotoRange;
+            float4 _WWPhotoSize;
+
+            // Match the light-space projections of SPGraphics TraceMistV1.
+            // Compare depths before interpolation. Never filter between tiles.
+            float mistVisibility(int k, float3 axis, float distanceM, float4 cone)
             {
-                if (_Deck.z < 0.002 || result.a > 0.985) return;
-                // Slab boundaries are camera relative, in metres.
-                float2 slab = _Deck.xy - eyeOff.y;
-                float dy = abs(dir.y) < 0.0001 ? 0.0001 : dir.y;
-                float2 hit = slab / dy;
-                float start = max(0, min(hit.x,hit.y));
-                float end = min(limit, max(hit.x,hit.y));
-                if (end <= start) return;
-                float thickness = _Deck.y - _Deck.x;
-                float stepM = min((end - start) / _Steps, max(180, thickness * 0.13));
-                float3 sun = _Sun.xyz;
-                [loop] for (int k = 0; k < _Steps; k++)
+                float2 uv;
+                if (cone.w > 0)
                 {
-                    float t = start + (k + jitter) * stepM;
-                    if (t >= end || result.a > 0.987) break;
-                    float3 p = dir * t;
-                    float h = saturate((p.y - slab.x) / thickness);
-                    float3 uv = (p + eyeOff + _Travel.xyz) * float3(0.000167,0.00024,0.000167);
-                    float banks = baseNoise(uv.zxy * 0.36 + 0.26);
-                    float envelope = min(h * 3.8, (1 - h) * 2.1);
-                    float amount = envelope + (detail(uv) - 0.50) * 2.25 + (banks - 0.5) * 0.87;
-                    float threshold = lerp(0.95,0.52,saturate(_Deck.z * 0.74));
-                    float d = saturate((amount - threshold) * 4.0);
-                    d *= saturate(min(h,1-h) * 20);
-                    if (d < 0.005) continue;
-                    float3 toward = uv + sun * 0.032;
-                    float shade = (baseNoise(toward) * 0.56 + baseNoise(toward.zxy * 3.27 + 0.09) * 0.44 - 0.50);
-                    float shadow = saturate((1 - h) * 1.26 + shade * 1.24 - 0.16);
-                    scatter(result, d * stepM * _Deck.z * 13.0 / thickness, h, shadow, phase, _Deck.w, t);
+                    float3 x = normalize(cross(abs(cone.y)<.99 ? float3(0,1,0) : float3(0,0,1),cone.xyz));
+                    float tangent = sqrt(max(1e-8,1-cone.w*cone.w))/cone.w;
+                    uv = float2(dot(axis,x),dot(axis,cross(cone.xyz,x))) / max(1e-6,tangent*dot(axis,cone.xyz));
                 }
+                else
+                {
+                    uv = axis.xy / max(1e-6,dot(abs(axis),float3(1,1,1)));
+                    if (axis.z<0) uv = (1-abs(uv.yx))*(step(0,uv)*2-1);
+                }
+                float2 at = clamp((uv*.5+.5)*_WWMistSize-.5,0,_WWMistSize-1.001);
+                float2 weight = frac(at);
+                float2 delta = float2(1,1.0/6)/_WWMistSize;
+                float2 corner = (floor(at)+.5)*delta + float2(0,k/6.0);
+                float4 d;
+                d.x = tex2Dlod(_WWMistDepth,float4(corner,0,0)).a;
+                d.y = tex2Dlod(_WWMistDepth,float4(corner+float2(delta.x,0),0,0)).a;
+                d.z = tex2Dlod(_WWMistDepth,float4(corner+float2(0,delta.y),0,0)).a;
+                d.w = tex2Dlod(_WWMistDepth,float4(corner+delta,0,0)).a;
+                float4 seen = saturate((d-distanceM+.12)*8);
+                return lerp(lerp(seen.x,seen.y,weight.x),lerp(seen.z,seen.w,weight.x),weight.y);
             }
 
-            void cells(inout float4 result, float3 dir, float3 eyeOff, float startM, float cellLimit, float phase, float jitter)
+            // Single scattering in the visible part of each light volume. Integrate
+            // only the intersected chord, even on a ray that extends to the horizon.
+            float3 localMist(float3 dir, float limit)
             {
-                // Cull each ellipsoid analytically before any 3D texture reads.
-                [loop] for (int j = 0; j < _Count; j++)
+                float3 radiance = 0;
+                [loop] for (int k=0; k<_SgLampCount; ++k)
                 {
-                    if (result.a > 0.985) break;
-                    float4 cell = _Cells[j], shape = _Shape[j];
-                    float3 invR = float3(cell.w, shape.x, cell.w);
-                    float3 o = (eyeOff - cell.xyz) * invR;
-                    float3 v = dir * invR;
-                    float a = dot(v,v), b = dot(o,v);
-                    float det = b*b - a * (dot(o,o) - 1.33);
+                    float4 source = _SgLampPos[k];
+                    float t = dot(source.xyz, dir);
+                    float3 lateral = source.xyz - t*dir;
+                    float det = source.w*source.w - dot(lateral,lateral);
                     if (det <= 0) continue;
-                    float halfChord = sqrt(det);
-                    float begin = max(startM, (-b - halfChord) / a);
-                    float end = min(cellLimit, (-b + halfChord) / a);
-                    if (end <= begin) continue;
-                    float glow = 0;
-                    if (shape.w > 0.001)
+                    float halfSpan = sqrt(det);
+                    float lo = max(0,t-halfSpan), hi = min(limit,t+halfSpan);
+                    if (hi <= lo) continue;
+                    int taps = _WWMistSize > 0 ? 16 : 8;
+                    float stepM = (hi-lo)/taps;
+                    float4 cone = _SgLampCone[k], flux = _SgLampFlux[k];
+                    float energy = 0;
+                    [loop] for (int i=0; i<taps; ++i)
                     {
-                        // Scattering peaks along the current bolt direction, with a soft halo.
-                        float3 toBolt = cell.xyz - eyeOff + _Flashes[j].xyz;
-                        float aim = saturate(dot(dir,toBolt) * rsqrt(max(1,dot(toBolt,toBolt))));
-                        glow = shape.w * (0.12 + 0.38 * pow(aim,4) + 0.72 * pow(aim,24));
+                        float s = lo + (i+0.5)*stepM;
+                        float3 leg = s*dir-source.xyz;
+                        float d2 = dot(leg,leg);
+                        float3 axis = leg*rsqrt(max(0.001,d2));
+                        float beam = saturate((dot(axis,cone.xyz)-cone.w)*flux.w);
+                        float radial = d2/(source.w*source.w);
+                        float fade = saturate(1-radial);
+                        float phase = 0.58 + 0.42 / max(0.18,1.16+0.96*dot(dir,axis));
+                        float visibility = 1;
+                        [branch] if (_WWMistSize > 0 && beam > 0)
+                            visibility = mistVisibility(k,axis,sqrt(d2),cone);
+                        energy += visibility * beam*beam*(3-2*beam)*fade*fade*phase / (1+20*radial);
                     }
-                    int steps = _Steps >> 1;
-                    float stepM = (end - begin) / steps;
-                    // Keep billows close to world proportions in tall convection.
-                    float3 scale = float3(0.47, 0.47 * clamp(cell.w / shape.x, 0.82, 2.8), 0.47);
-                    [loop] for (int i = 0; i < steps; i++)
-                    {
-                        if (result.a > 0.985) break;
-                        float t = begin + (i + jitter) * stepM;
-                        float3 p = o + v * t;
-                        float3 q = p * scale + shape.y;
-                        float h = saturate(p.y * 0.5 + 0.5);
-                        float d = saturate((0.78 - dot(p,p) + (detail(q) - 0.5) * 2.05) * 4.6) * shape.z;
-                        if (d < 0.003) continue;
-                        float3 lit = p + _Sun.xyz * 0.19;
-                        float3 toward = q + _Sun.xyz * scale * 0.18;
-                        float blocker = baseNoise(toward) * 0.65 + baseNoise(toward.zxy * 3.27 + 0.09) * 0.35;
-                        float shadow = saturate(0.74 - dot(lit,lit) + (blocker - 0.5) * 1.8);
-                        float emission = glow;
-                        if (_Darkness > 0.001 || glow > 0.001)
-                        {
-                            float billow = baseNoise(q.zxy * 5.6 + blocker * 0.3);
-                            shadow *= 1 - _Darkness * saturate(billow * 2.40 - 0.64);
-                            emission *= 0.24 + billow * 1.28;
-                        }
-                        scatter(result,d * stepM * cell.w * 7.8,h,shadow + 0.31 * (1-h),phase,emission,t);
-                    }
+                    radiance += flux.rgb * (stepM*energy*exp2(-0.003*lo));
                 }
+                #if defined(UNITY_COLORSPACE_GAMMA)
+                    return 0.58*(1-exp2(-0.022*radiance));
+                #else
+                    return 0.30*(1-exp2(-0.009*radiance));
+                #endif
             }
 
-            // A coarse, wind-advected density field fills the horizon without
-            // a per-cloud loop or any additional simulated storm cells.
-            void banks(inout float4 result, float3 dir, float3 eyeOff, float startM, float limit, float phase, float jitter)
+            #include "RainOptics.cginc"
+            void sunlight(inout float4 result, float3 dir, float distanceM, float depth, float jitter, float cloudDistance)
             {
-                if (_Banks.z <= 0 || result.a > 0.98 || _Veil >= 1 || limit <= 6600) return;
-                float2 slab = _Banks.xy - eyeOff.y;
-                float dy = abs(dir.y) < 0.00001 ? 0.00001 : dir.y;
-                float2 hits = slab / dy;
-                float begin = max(max(startM,6600),min(hits.x,hits.y));
-                float end = min(min(limit,38000),max(hits.x,hits.y));
-                if (end <= begin) return;
-                float thickness = _Banks.y - _Banks.x;
-                int steps = _Steps > 40 ? 12 : 8;
-                float stride = (end - begin) / steps;
-                [loop] for (int k = 0; k < steps; k++)
+                if (_SunEffects.x + _SunEffects.y <= 0 || distanceM < 1) return;
+                float transmission = 1 - result.a;
+                // Modulate the opaque destination via premultiplied blending. Never
+                // shadow the sky, the cloud radiance itself or the later HUD pass.
+                if (_SunEffects.x > 0 && depth < _ProjectionParams.z * 0.999 && distanceM < _Far)
+                    result.a += transmission * _SunEffects.x * occlusionAt(dir * distanceM);
+                if (_SunEffects.y <= 0) return;
+                // Single scattering along the visible air column. The same light
+                // field controls gaps in the shafts and the moving ground shadow.
+                float top = _Deck.z > 0.002 ? _Deck.x + _LightGrid.w : _SunEffects.w;
+                // An opaque cloud still has illuminated air in front of it. Limit
+                // the march by the opacity-weighted depth, not the final opacity.
+                float path = min(min(distanceM, 14500), cloudDistance);
+                float start = 0;
+                if (dir.y > 0.0001) path = min(path, (top - _LightGrid.w) / dir.y);
+                else if (dir.y < -0.0001) start = max(0, (top - _LightGrid.w) / dir.y);
+                if (path <= start) return;
+                int taps = _GapLight.w > 0.1 ? 36 : 20;
+                // Pair opposite sub-cell offsets. A changed screen-space
+                // dither phase cannot shift the entire sun column at once.
+                bool stable = _WWBelow.w > 0;
+                if (stable) taps += 8;
+                float stride = (path - start) / taps;
+                float lit = 0, blocked = 0;
+                float mist = 0;
+                [loop] for (int i=0; i<taps; i++)
                 {
-                    if (result.a > 0.98) break;
-                    float t = begin + (k + lerp(0.5,jitter,0.43)) * stride;
-                    float3 p = dir * t;
-                    float h = saturate((p.y - slab.x) / thickness);
-                    float3 q = (p + eyeOff + _BankEye.xyz) * float3(0.000102,0.00019,0.000102);
-                    float n = baseNoise(q) * 0.72 + baseNoise(q.zxy * 3.18) * 0.28;
-                    float edge = saturate(min(h,1-h) * 5);
-                    float amount = saturate((n - 0.54 + 0.095 * _Banks.z - 0.15 * h) * 7) * edge;
-                    float fade = smoothstep(6600,10600,t) * (1 - smoothstep(26500,38000,t));
-                    float optical = amount * fade * (1 - _Veil) * _Banks.z * stride * 0.00048;
-                    if (optical > 0.001)
-                        scatter(result,optical,h,0.58 * (1-h) + (n-0.5),phase,0,t);
+                    float phaseJ = stable ? .5 + (jitter-.5)*((i&1)==0?.22:-.22) : jitter;
+                    float t = start + (i + phaseJ) * stride;
+                    float3 p = t * dir;
+                    float air = exp2(-t * 0.00018 - max(0,p.y + _LightGrid.w) * 0.00037);
+                    float shade = occlusionAt(p);
+                    // Only the remaining incident beam can be intercepted by
+                    // terrain. Surface receivers already have their own shadows.
+                    shade += (1 - shade) * worldSunShadow(p);
+                    lit += air * (1 - shade);
+                    blocked += air * shade;
+                    mist += air * (1-shade) * exp2(-t * 0.00045);
                 }
+                float cosine = saturate(dot(dir,_Sun.xyz));
+                float phase = 0.032 + 0.21 * pow(cosine,4) + 0.045 * pow(cosine,22);
+                float gain = _SunEffects.y * stride * 0.00036;
+                // Attenuate the stock sky haze in shaded columns. Leave the solar
+                // disc and glare to the stock sky to avoid a second bright halo.
+                float extinction = min(0.34, gain * (blocked * (0.13 + 0.19 * cosine) + 0.042 * lit));
+                float shaft = _GapLight.w * _SunEffects.y;
+                float column = saturate(mist * stride * 0.00064);
+                float insideShadow = saturate(blocked * stride * 0.00032);
+                float forward = pow(cosine,9);
+                // Occluded mist is lit mostly by diffuse skylight. Forward
+                // scattering from sunlit air remains bright in a dark storm.
+                extinction += (1-extinction) * shaft * 0.97 * insideShadow;
+                result.a += (1 - result.a) * extinction;
+                result.rgb = result.rgb * (1 - extinction) + _Light.rgb * (gain * phase * lit);
+                result.rgb += float3(0.012,0.035,0.063) * (shaft * insideShadow);
+                result.rgb += lerp(float3(0.69,0.86,1), _GapLight.rgb,forward*forward) *
+                              (shaft * column * (0.037 + forward * 2.35));
             }
+            #endif
 
-            float4 march(v2f_vol input) : SV_Target
+            #include "CloudVolume.cginc"
+
+            float4 march(v2f_vol input
+                #if defined(WW_MOTION)
+                , out float2 moments : SV_Target1
+                #endif
+                ) : SV_Target0
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.uv;
@@ -230,6 +252,20 @@ Shader "Hidden/WutheringWinds/Weather"
                 float3 rayY = _RayY.xyz;
                 float3 rayZ = _RayZ.xyz;
                 float3 eyeOff = float3(0, 0, 0);
+                #if defined(WW_MOTION)
+                eyeOff = _WWMotionEye.xyz;
+                #endif
+                if (_WWHead.w > 0)
+                {
+                    // Multipass has no instance ID. Select the asymmetric lens by
+                    // projecting this pass's eye position onto the physical eye axis.
+                    float3 axis = _EyePosOffset[1].xyz - _EyePosOffset[0].xyz;
+                    int k = dot(_WorldSpaceCameraPos - _WWHead.xyz, axis) > 0 ? 1 : 0;
+                    rayX = _EyeRayX[k].xyz;
+                    rayY = _EyeRayY[k].xyz;
+                    rayZ = _EyeRayZ[k].xyz;
+                    eyeOff = _EyePosOffset[k].xyz;
+                }
                 #endif
                 float3 rawDir = rayZ + xy.x * rayX + xy.y * rayY;
                 float rayLen = length(rawDir);
@@ -237,40 +273,24 @@ Shader "Hidden/WutheringWinds/Weather"
                 // Both textures are sampled in native UV frame. The render
                 // projection sign describes the target, not the depth source.
                 float depth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
+                #if defined(WW_ULTRA)
+                if (_WWPhotoSize.z>0)
+                {
+                    float range = tex2Dlod(_WWPhotoRange,float4(uv,0,0)).r;
+                    depth = range>0 ? range/max(.001,rayLen) : _ProjectionParams.z;
+                }
+                #endif
                 float limit = min(depth * rayLen, _Far);
                 float phase = 0.38 * pow(saturate(dot(dir,_Sun.xyz)), 14);
                 float jitter = frac(52.982 * frac(dot(input.pos.xy, float2(0.06711056,0.00583715))));
                 jitter = lerp(0.18,0.82,jitter);
                 float4 result = 0;
-                // A tower can protrude through the deck. Integrate the near section
-                // first and then composite the layer, rather than hiding its anvil.
-                float2 deckSlab = _Deck.xy - eyeOff.y;
-                bool inDeck = deckSlab.x < 0 && deckSlab.y >= 0;
-                if (inDeck) deck(result,dir,eyeOff,limit,phase,jitter);
-                float cellLimit = limit;
-                if (_Deck.z >= 0.002 && !inDeck)
-                {
-                    if (deckSlab.y < 0 && dir.y < -0.0001) cellLimit = min(limit,deckSlab.y / dir.y);
-                    if (deckSlab.x >= 0 && dir.y > 0.0001) cellLimit = min(limit,deckSlab.x / dir.y);
-                }
-                cells(result,dir,eyeOff,0,cellLimit,phase,jitter);
-                // Sub-pixel holes in the noisy cell boundary must not expose
-                // distant sky. Fill only the remaining transmission beyond 180 m.
-                if (_Veil > 0 && result.a < 1)
-                {
-                    float3 mist = lerp(_Shade.rgb,_Light.rgb,0.29 + 0.1 * dir.y);
-                    mist += _Deck.w * float3(0.31,0.38,0.51);
-                    float a = smoothstep(180,1050,limit) * _Veil;
-                    result += (1 - result.a) * a * float4(mist,1);
-                }
-                banks(result,dir,eyeOff,0,cellLimit,phase,jitter);
-                if (!inDeck) deck(result,dir,eyeOff,limit,phase,jitter);
-                // Clear patches of a broken deck still reveal cells beyond the slab.
-                if (cellLimit < limit && result.a <= 0.985)
-                {
-                    cells(result,dir,eyeOff,cellLimit,limit,phase,jitter);
-                    banks(result,dir,eyeOff,cellLimit,limit,phase,jitter);
-                }
+                float cloudDepth = 0;
+                float2 moment;
+                integrateClouds(result,cloudDepth,dir,eyeOff,limit,phase,jitter,moment);
+                #if defined(WW_MOTION)
+                moments=float2(moment.x/rayLen,moment.y);
+                #endif
                 // Integrate the linear density ramp along the visible part of the
                 // ray. A horizontal view at the layer edge fades continuously.
                 if (_SeaFog.y > 0 && limit > 35)
@@ -290,6 +310,13 @@ Shader "Hidden/WutheringWinds/Weather"
                     result = result * (1 - opacity * (1 - behind))
                         + float4(fog,1) * opacity * (1 - behind * result.a);
                 }
+                #if defined(WW_ULTRA)
+                aerial(result,dir,limit,depth,cloudDepth);
+                sunlight(result,dir,limit,depth,jitter,cloudDepth);
+                regionalWeather(result,dir,eyeOff,limit,depth >= _ProjectionParams.z * 0.999);
+                sunShower(result,dir,eyeOff,min(limit,cloudDepth));
+                if (_SgLampCount > 0) result.rgb += localMist(dir,min(limit,cloudDepth));
+                #endif
                 return result;
             }
             ENDCG
@@ -426,6 +453,61 @@ Shader "Hidden/WutheringWinds/Weather"
                 half3 bg = tex2D(_WWScene, sampleUV).rgb;
                 half3 col = bg * (1 - rim * 0.32 - 0.09 * n.y) + (highlight * 0.91 + rim * saturate(-n.y) * 0.44) * half3(0.85,0.95,1);
                 return half4(col,alpha);
+            }
+            ENDCG
+        }
+        // Sea-level light-space grid. Only Ultra allocates this pass. Independent
+        // caster arrays include storms behind the viewer and beyond the frustum.
+        Pass
+        {
+            Name "SUN_TRANSMISSION"
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment lightField
+            #pragma target 3.5
+            #include "UnityCG.cginc"
+            #define WW_ULTRA 1
+            #include "CloudProjection.cginc"
+            float4 lightField(v2f_img input) : SV_Target { return sunlightAt(input.uv); }
+            ENDCG
+        }
+        Pass
+        {
+            Name "MIRRORED_CLOUDS"
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment mirrorField
+            #pragma target 3.5
+            #include "UnityCG.cginc"
+            #define WW_ULTRA 1
+            #include "CloudProjection.cginc"
+            float4 mirrorField(v2f_img input) : SV_Target { return mirrorAt(input.uv); }
+            ENDCG
+        }
+        // The sky projection may run on the asynchronous queue. Apply sunlit
+        // rain only after the current camera's terrain and cloud maps are bound.
+        Pass
+        {
+            Name "MIRRORED_RAIN"
+            Blend One OneMinusSrcAlpha
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment mirrorRain
+            #pragma target 3.5
+            #include "UnityCG.cginc"
+            #include "CloudDensity.cginc"
+            #include "WorldSun.cginc"
+            sampler2D _WWLightField;
+            #include "RainOptics.cginc"
+            float4 mirrorRain(v2f_img input) : SV_Target
+            {
+                float az=(input.uv.x-0.5)*6.2831853;
+                float y=input.uv.y;
+                float3 dir=float3(sin(az),0,cos(az))*sqrt(saturate(1-y*y));
+                dir.y=y;
+                float4 rain=0;
+                sunShower(rain,dir,float3(0,-2*_LightGrid.w,0),62000);
+                return rain*smoothstep(0,0.045,y);
             }
             ENDCG
         }

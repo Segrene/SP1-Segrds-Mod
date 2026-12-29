@@ -32,7 +32,6 @@ internal struct SPGCleanup
 [DefaultExecutionOrder(250)]
 public class ViewDistance : MonoBehaviour
 {
-
     bool modEnabled = true;
     float percent = 100f;
     bool doCamera = true;
@@ -56,7 +55,7 @@ public class ViewDistance : MonoBehaviour
     KeyCode keyButton = KeyCode.Insert;
     float uiScale = 0f;
 
-    public const string Version = "1.0";
+    public const string Version = "1.2";
     const float MinPercent = ViewDistanceMath.MinPercent;
     const float MaxPercent = ViewDistanceMath.MaxPercent;
 
@@ -124,7 +123,7 @@ public class ViewDistance : MonoBehaviour
     volatile bool assemblyChanged;
     SPGraphics graphics;
     int page = Separate ? 1 : 0, previousGraphicsLayout = -1, previousProviderLayout = -1;
-    static readonly string[] pages = { "Range", "Lighting", "Reflections", "Output", "Assets" };
+    static readonly string[] pages = { "Range", "Lighting", "Reflections", "Output", "Assets", "Photo" };
     static readonly CultureInfo IC = CultureInfo.InvariantCulture;
     bool levelEventsSubbed;
     string dir, cfgPath, cfgBaseline;
@@ -234,7 +233,7 @@ public class ViewDistance : MonoBehaviour
         win.Register(desktopLease,"SPGraphics","SPGraphics",Version,id=>{if(this && !inactive)DrawWindow(id);},
             () => this && !inactive ? (modEnabled ? FormatPct(percent)+"%":"Stock range")+"   /   "+(graphics ? graphics.DesktopStatus:"Original") : "Inactive",
             "Toggle Core lighting",()=>{if(this && !inactive && graphics)graphics.ToggleEnhanced();},
-            "viewdistance view distance fog atmosphere gi dxr lighting core vanilla enhanced reflections terrain pbr shadows cockpit"+
+            "viewdistance view distance fog atmosphere gi dxr lighting core vanilla enhanced reflections terrain pbr shadows cockpit path tracing photo designer"+
             (GameUi.FindType("SPUpscale")==null?" upscaling upscale dlss sr rr fsr reconstruction":""));
         dir = Path.Combine(Application.persistentDataPath, Separate ? "SPGraphics" : "ViewDistance");
         cfgPath = Path.Combine(dir, Separate ? "spgraphics.cfg" : "viewdistance.cfg");
@@ -598,6 +597,15 @@ public class ViewDistance : MonoBehaviour
 
     void LateUpdate()
     {
+        // LevelLoader selects the start in its first LateUpdate. An earlier
+        // UpdateAll can request scenery at the temporary origin and leave an
+        // unplaced collider there for the aircraft's first physics step.
+        float now = Time.realtimeSinceStartup;
+        if (now >= nextProxPass)
+        {
+            nextProxPass = now + 1f;
+            try { ApplyProximity(); } catch (Exception) { }
+        }
 
         bool vr = GameUi.HmdActive;
         xrWorld = vr ? GameUi.ActiveMainCamera : null;
@@ -613,7 +621,6 @@ public class ViewDistance : MonoBehaviour
         try { ApplySkyProbe(); } catch (Exception) { }
         if (vr)
         {
-
             blocker.HideAll();
             bool showUi = !GameUi.HideModUi;
             float s = UiScale();
@@ -685,7 +692,6 @@ public class ViewDistance : MonoBehaviour
         if (layers && (doLayerCull || r.layersHas))
         {
             float kk = doLayerCull ? k : 1f;
-
             if (kk == 1f && r.lastLayerK == 1f && r.layersHas) return;
             float[] cur = cam.layerCullDistances;
             if (cur == null || cur.Length != 32) return;
@@ -725,7 +731,6 @@ public class ViewDistance : MonoBehaviour
             }
             bool set = any && !SameArr(cur, want);
             if (set) cam.layerCullDistances = want;
-
             if (r.setLayers == null) r.setLayers = new float[32];
             Array.Copy(set ? want : cur, r.setLayers, 32);
             r.lastLayerK = kk;
@@ -762,7 +767,6 @@ public class ViewDistance : MonoBehaviour
             float e = Want(fogEnd, RenderSettings.fogEndDistance, distScale, 0f);
             Want(fogDensity, RenderSettings.fogDensity, 1f, 0f);
             float d = fogDensity.baseV * mult;
-
             float spD = SpFogDensity();
             if (spD > 0f) { fogDensity.baseV = spD; d = spD * mult; }
             if (!Same(RenderSettings.fogStartDistance, s)) RenderSettings.fogStartDistance = s;
@@ -1113,11 +1117,6 @@ public class ViewDistance : MonoBehaviour
             nextTerrainPass = now + 1f;
             try { ApplyTerrains(); } catch (Exception) { }
         }
-        if (now >= nextProxPass)
-        {
-            nextProxPass = now + 1f;
-            try { ApplyProximity(); } catch (Exception) { }
-        }
         if (now >= nextCleanup)
         {
             nextCleanup = now + 5f;
@@ -1186,7 +1185,6 @@ public class ViewDistance : MonoBehaviour
         bool useBtn = showButton;
         if (useBtn)
         {
-
             if (btnLabel == null
                 || btnLabelOn != modEnabled
                 || btnLabelDoFog != doFog
@@ -1209,7 +1207,6 @@ public class ViewDistance : MonoBehaviour
             shrinkMenu = false;
             win.Rect.height = 10f;
         }
-
         Vector2 fallback = new Vector2(40f, Mathf.Round(h * 0.1f));
         drawnWin = win.Draw(DrawWindow, useBtn ? btn.Rect : new Rect(), fallback, w, h);
         GUI.matrix = old;
@@ -1363,7 +1360,6 @@ public class ViewDistance : MonoBehaviour
     string InfoText()
     {
         var sb = new StringBuilder();
-
         Camera main = null;
         CamRec r = null;
         foreach (var kv in cams)
@@ -1488,7 +1484,6 @@ public class ViewDistance : MonoBehaviour
     string FormatConfig()
     {
         var sb = new StringBuilder();
-
         sb.AppendLine(Cfg.Header(Separate ? "SPGraphics" : "ViewDistance", Version, "Edit and save. Changes apply within 1 second."));
         sb.AppendLine("# Click the distance button to open settings, or press " + Cfg.KeyName(keyButton) + " to show/hide the on-screen mod buttons.");
         sb.AppendLine("# ---- common settings (same names in ViewDistance, FlightHUD and RefModel) ----");

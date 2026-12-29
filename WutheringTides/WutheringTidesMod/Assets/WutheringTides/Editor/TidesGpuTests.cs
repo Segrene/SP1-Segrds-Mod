@@ -160,6 +160,8 @@ public static class TidesGpuTests
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
 
+        // A just-imported pass may still be queued on the first editor frame.
+        ShaderUtil.allowAsyncCompilation=false;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -186,6 +188,11 @@ public static class TidesGpuTests
         Check(!ShaderUtil.ShaderHasError(sourceMat.shader), "Ocean.shader compiles cleanly without errors");
 
         var ocean = new OceanRenderer();
+        Check(!bundle.Contains("Assets/WutheringTides/TerrainGI.raytrace") &&
+              !bundle.Contains("Assets/WutheringTides/TerrainHit.shader"),
+            "standalone ocean omits SPGraphics terrain assets");
+        foreach (var pass in new[] {"WATER_REFLECTIONS", "DXR_WAVES", "TERRAIN_TRACE", "TERRAIN_APPLY", "DXR_APPLY"})
+            Check(sourceMat.FindPass(pass) >= 0, "ocean retains the " + pass + " pass");
         ocean.Initialize(sourceMat, null);
         Check(ocean.Supported, "OceanRenderer initialized and supported");
 
@@ -279,6 +286,42 @@ public static class TidesGpuTests
         Debug.Log("[WT GPU] Tempest luma: dark=" + darkLuma.ToString("0.0") + " flash=" + flashLuma.ToString("0.0"));
         Check(flashLuma > darkLuma * 1.40f && flashLuma > darkLuma + 5f, "WutheringWinds lightning flash illuminates storm wave faces & whitecaps");
 
+        // Isolate the forward whitecap mask at fixed phase, away from any coast,
+        // post processing, upscaler, rain sprites, reflection hits or GI.
+        cfg.Quality = WutheringTidesConfig.QualityUltra;
+        stormWeather.LightningFlash = 0;
+        cam.transform.SetPositionAndRotation(new Vector3(0,135,0),Quaternion.Euler(15,90,0));
+        solver.Step(0,0,0,cfg,stormWeather);
+        ocean.SyncForCamera(cam,0,solver,stormEnv,cfg);
+        var lowStorm = Capture(cam,"Sea_Squall");
+        cam.transform.SetPositionAndRotation(new Vector3(0,650,0),Quaternion.Euler(90,0,0));
+        ocean.SyncForCamera(cam,0,solver,stormEnv,cfg);
+        var caps = Capture(cam,"Sea_Caps");
+        float savedFoam = cfg.FoamAmount;
+        cfg.FoamAmount = 0;
+        solver.Step(0,0,0,cfg,stormWeather);
+        ocean.SyncForCamera(cam,0,solver,stormEnv,cfg);
+        var bare = Capture(cam,"Sea_Bare");
+        cam.transform.SetPositionAndRotation(new Vector3(0,135,0),Quaternion.Euler(15,90,0));
+        ocean.SyncForCamera(cam,0,solver,stormEnv,cfg);
+        Check(ChangedPixels(lowStorm,Capture(cam,"Sea_NoCaps"))>10000,"whitecaps visible from a low approach");
+        Check(ChangedPixels(caps,bare)>10000,"storm foam remains visible from above");
+        // Reject both a missing foam layer and the old near-binary white slabs.
+        int partialCaps=0, brightCaps=0;
+        for (int i=0; i<caps.Length; ++i)
+        {
+            int delta=caps[i].g-bare[i].g;
+            if (delta>30) ++brightCaps;
+            else if (delta>5) ++partialCaps;
+        }
+        Debug.Log("[WT GPU] Whitecap pixels partial="+partialCaps+" bright="+brightCaps);
+        Check(brightCaps>caps.Length/100 && partialCaps>brightCaps,
+            "broken whitecaps retain bright crests with more diffuse fringes than solid cores");
+        cfg.FoamAmount = savedFoam;
+        solver.Step(0,0,0,cfg,stormWeather);
+        ocean.SyncForCamera(cam,0,solver,stormEnv,cfg);
+        Check(ChangedPixels(lowStorm,Capture(cam,"Sea_CapsRestored"))<5,"restoring foam preserves crest phase");
+
         // 6. High-altitude ViewDistance horizon test (4,500 m alt, 180 km farClipPlane)
         RenderSettings.fogColor = new Color(0.56f, 0.71f, 0.84f);
         RenderSettings.fogDensity = 0.000012f;
@@ -292,6 +335,24 @@ public static class TidesGpuTests
         ocean.SyncForCamera(cam, 0f, solver, env, cfg);
         var highAltFast = Capture(cam, "Sea_HighAltFast");
         Check(ChangedPixels(emptySky, highAltFast) > 250000, "Fast quality mode renders cleanly to 180 km ViewDistance horizon");
+
+        cfg.Quality = WutheringTidesConfig.QualityUltra;
+        solver.Step(0,0,0,cfg,new SeaWeatherInput());
+        ocean.SyncForCamera(cam,0,solver,env,cfg);
+        Check(ocean.ReflectionsActive, "Ultra remains active above the old 3300 m cutoff");
+        var beforeMotion = Capture(cam, "Sea_HighAltUltra");
+        solver.Step(0,0,0.1f,cfg,new SeaWeatherInput());
+        ocean.SyncForCamera(cam,0,solver,env,cfg);
+        var moved = Capture(cam, "Sea_HighAltMotion");
+        int outerChanges = 0;
+        for(int y=0;y<Height/2;y++)
+            for(int x=0;x<Width/4;x++)
+            {
+                int idx = y*Width+x;
+                if (Math.Abs(moved[idx].g-beforeMotion[idx].g)>3) outerChanges++;
+            }
+        Debug.Log("[WT GPU] Animated outer water pixels " + outerChanges);
+        Check(outerChanges > 200, "waves animate well outside centre at 4500 m");
 
         // 7. Foreground object occlusion test (aircraft/ship hull stays cleanly in front of ocean)
         cam.farClipPlane = 60000f;
@@ -312,7 +373,127 @@ public static class TidesGpuTests
             }
         Check(redPixels > 5000, "foreground hull occludes ocean properly via Z-buffer (redPx=" + redPixels + ")");
 
+        // A flat sea, a dark sky, and an emissive target with a ShadowCaster.
+        // Its reflection must appear below the hull and must not overwrite it.
+        cfg.ApplyPreset(WutheringTidesConfig.PresetGlassy);
+        cfg.Quality = WutheringTidesConfig.QualityHigh;
+        cfg.WaveHeightScale = 0;
+        var dark = env;
+        dark.SunVisibility = 0;
+        cam.transform.SetPositionAndRotation(new Vector3(0,5,0),Quaternion.identity);
+        cam.backgroundColor = new Color(0.015f,0.04f,0.08f);
+        hull.transform.position = new Vector3(0f,6f,52f);
+        hull.transform.localScale = new Vector3(26f,12f,5f);
+        var target = new Material(Shader.Find("Standard"));
+        target.color = Color.red;
+        target.EnableKeyword("_EMISSION");
+        target.SetColor("_EmissionColor",Color.red);
+        hull.GetComponent<Renderer>().sharedMaterial = target;
+        solver.Reset();
+        solver.Step(0,0,0,cfg,new SeaWeatherInput());
+        ocean.SyncForCamera(cam,0,solver,dark,cfg);
+        var high = Capture(cam,"Sea_High");
+        var mesh = ocean.CurrentMesh;
+        cfg.Quality = WutheringTidesConfig.QualityUltra;
+        ocean.SyncForCamera(cam,0,solver,dark,cfg);
+        ocean.SyncForCamera(cam,0,solver,dark,cfg);
+        Check(ocean.ReflectionsActive && ocean.CurrentMesh == mesh &&
+              cam.GetCommandBuffers(UnityEngine.Rendering.CameraEvent.AfterImageEffectsOpaque).Length == 1,
+              "Ultra attaches once and reuses the High mesh");
+        var ultra = Capture(cam,"Sea_Ultra");
+        int redReflection = 0, touched = 0, solid = 0;
+        for (int y=0;y<Height;y++)
+            for(int x=0;x<Width;x++)
+            {
+                int idx = y*Width+x;
+                var p = ultra[idx];
+                if (y < Height/2-70 && p.r > high[idx].r+22 && p.r > p.b+15) redReflection++;
+                // Resolved MSAA silhouette pixels include a varying fraction of
+                // water. Check all channels on the fully covered red samples.
+                if (high[idx].r > 248 && high[idx].b < 6 && high[idx].g < 6)
+                {
+                    solid++;
+                    if (!p.Equals(high[idx])) touched++;
+                }
+            }
+        Debug.Log("[WT GPU] Reflection pixels " + redReflection + ", hull changes " + touched);
+        Check(redReflection > 2000 && solid > 16000 && touched == 0,"SSR reflects visible geometry only on water");
+        hull.SetActive(false);
+        var noHull = Capture(cam,"Sea_UltraSky");
+        Check(ChangedPixels(ultra,noHull)>redReflection,"no stale geometry after camera contents change");
+        // This object is in front of every visible patch of water. Its true
+        // reflected image would fall below the field of view.
+        hull.transform.position = new Vector3(0,9,14);
+        hull.transform.localScale = new Vector3(8,3,1);
+        hull.SetActive(true);
+        var overhead = Capture(cam,"Sea_Overhead");
+        int ghost = 0, above = 0;
+        for (int i=0;i<overhead.Length;i++)
+        {
+            if (overhead[i].r <= noHull[i].r+25 || overhead[i].r <= overhead[i].b+20) continue;
+            if (i<Width*Height/2) ghost++;
+            else above++;
+        }
+        Debug.Log("[WT GPU] Foreground pixels " + above + " ghost pixels " + ghost);
+        Check(above > 5000 && ghost < 50, "no foreground silhouette copied onto distant sea");
+        hull.transform.position = new Vector3(0f,6f,52f);
+        hull.transform.localScale = new Vector3(26f,12f,5f);
+        hull.SetActive(false);
+        cam.backgroundColor = Color.cyan;
+        var bright = Capture(cam,"Sea_UltraBright");
+        // With a bright sky an invalid hit can leave a DARK hole, even
+        // when no colour at all was copied from the foreground object.
+        hull.transform.position = new Vector3(0,9,14);
+        hull.transform.localScale = new Vector3(8,3,1);
+        hull.SetActive(true);
+        var blocked = Capture(cam,"Sea_BlockedSky");
+        int disturbed = 0;
+        for (int i=0; i<Width*(Height/2-12); i++)
+        {
+            var p = blocked[i];
+            var q = bright[i];
+            if (Math.Abs(p.r-q.r)+Math.Abs(p.g-q.g)+Math.Abs(p.b-q.b)>10) disturbed++;
+        }
+        Debug.Log("[WT GPU] Sky mask changed water pixels " + disturbed);
+        Check(disturbed < 5, "occluded sky leaves neither a dark cutout nor foreground colour");
+        Check(Math.Abs(MeanLumaBottomHalf(bright)-MeanLumaBottomHalf(noHull)) < 0.1,
+            "the water uses directional sky lighting independently of screen clear colour");
+        hull.transform.position = new Vector3(0f,6f,52f);
+        hull.transform.localScale = new Vector3(26f,12f,5f);
+        hull.SetActive(false);
+        cfg.ReflectionStrength = 0;
+        ocean.SyncForCamera(cam,0,solver,dark,cfg);
+        Check(!ocean.ReflectionsActive,"zero reflect releases screen pass");
+        cfg.ReflectionStrength = 120;
+        ocean.SyncForCamera(cam,0,solver,dark,cfg);
+        ocean.SetVisible(false);
+        Check(!ocean.ReflectionsActive && cam.GetCommandBuffers(UnityEngine.Rendering.CameraEvent.AfterImageEffectsOpaque).Length == 0,
+              "hidden ocean removes reflection pass");
+        cfg.Quality = WutheringTidesConfig.QualityHigh;
+        hull.SetActive(true);
+        cam.backgroundColor = new Color(0.015f,0.04f,0.08f);
+        ocean.SyncForCamera(cam,0,solver,dark,cfg);
+        Check(ChangedPixels(high,Capture(cam,"Sea_HighRestored"))<5,"return to High restores original rendering");
+        // Legacy Ultra settings still select the same screen-space water on
+        // both APIs when no SPGraphics assembly is present in this project.
+        cfg.Quality = WutheringTidesConfig.QualityUltra;
+        cfg.RayQuality = 3;
+        cfg.PreferDXR = cfg.RayReflections = cfg.LiveGI = cfg.WorldSun = true;
+        cfg.CausticsStrength = 120;
+        var settings = cfg.Serialize(WutheringTides.Version);
+        ocean.UpdateLighting(cam,0,Vector3.zero,dark,cfg);
+        ocean.SyncForCamera(cam,0,solver,dark,cfg);
+        Check(ocean.ReflectionsActive && ocean.IsVisible && !ocean.SharedLighting && !ocean.LightingActive &&
+              !ocean.LiveActive && !ocean.DxrActive && !ocean.RayMirrorActive && !ocean.WorldSunActive,
+            "standalone Ultra retains surface reflections without terrain lighting or DXR");
+        Check(settings == cfg.Serialize(WutheringTides.Version), "unavailable lighting keeps persisted settings");
+        Check(ChangedPixels(ultra,Capture(cam,"Sea_UltraStandalone"))<5,
+            "missing lighting provider leaves the screen-space reflection unchanged");
+        ocean.SetVisible(false);
+        Check(!ocean.IsVisible && !ocean.ReflectionsActive && Shader.GetGlobalFloat("_WTMirrorRequest")==0,
+            "standalone ocean releases the reflection pass and cloud request");
         UnityEngine.Object.DestroyImmediate(hull);
+        UnityEngine.Object.DestroyImmediate(target);
         CheckDayStorm(cam, ocean);
 
         // 8. Verify Single Pass Instanced (STEREO_INSTANCING_ON) is retained in the built .spmod bundle AND compiles cleanly for both passes

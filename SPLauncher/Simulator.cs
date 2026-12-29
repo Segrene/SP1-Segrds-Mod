@@ -160,14 +160,15 @@ namespace SPLauncher
             var active=mods.FirstOrDefault(BetaResults.Separate)??mods.FirstOrDefault(m=>m.Enabled && m.Id=="ViewDistance");
             if(Active("SPGraphics") && Active("ViewDistance"))
                 result.Range=result.Lighting=result.Scaling="Mod conflict";
+            else if(Active("SPGraphics") && !BetaResults.Verified(mods))
+                result.Range=result.Lighting=result.Scaling="Unverified";
             else if(active!=null)
             {
                 bool separate=BetaResults.Separate(active);
                 result.Range=Pull(()=>Off(active.Id,"enabled")?"Stock":Config(active.Id,"percent",separate?"500":"100")+"%");
-                if(active.Number!=null && active.Number.Major>=2)
+                if(separate || (active.Number!=null && active.Number.Major>=2))
                     result.ReadOptions(data,active.Id,separate);
             }
-            else if(Active("SPGraphics"))result.Range=result.Lighting=result.Scaling="Unverified";
             result.HasExternal=Active("SPUpscale");
             if(result.HasExternal)
                 result.External=Pull(()=>{

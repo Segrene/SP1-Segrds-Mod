@@ -16,9 +16,9 @@ public static class WutheringTidesBatch
     const string ObjectName = "WutheringTides";
     const string ModName = "WutheringTides";
     const string ModAuthor = "Segrene";
-    const string ModDescription = "High-performance 3D GPU Gerstner ocean waves, whitecaps, lightning reflections, and near-surface buoyancy for SimplePlanes. Links automatically with WutheringWinds weather and ViewDistance horizon range while bypassing vanilla planar reflection passes.";
+    const string ModDescription = "GPU ocean waves, whitecaps, lightning reflections and near-surface buoyancy. Works independently or with WutheringWinds weather and SPGraphics lighting.";
     const int ModVersionMajor = 1;
-    const int ModVersionMinor = 1;
+    const int ModVersionMinor = 18;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     const string WorkshopTitle = "WutheringTides";
@@ -143,6 +143,7 @@ public static class WutheringTidesBatch
         if (go == null) throw new Exception("Scene object not found: " + ObjectName);
 
         OceanAssets.Attach(go);
+        if (!go.GetComponent<WutheringTides>()) throw new Exception("Missing WutheringTides component");
         if (!EditorSceneManager.SaveScene(go.scene, ScenePath)) throw new Exception("Ocean scene save failed");
 
         var winType = FindType("Jundroo.ModTools.Editor.ModBuilderWindow");
@@ -218,6 +219,11 @@ public static class WutheringTidesBatch
         string bundlePath = Path.Combine("ModAssetBundles", ModName + "." + ext);
         bool built = (bool)Call(win, winType, "BuildAssetBundles", bundlePath, buildTargets, true);
         if (!built) throw new Exception("BuildAssetBundles failed");
+        string manifest = File.ReadAllText(Path.Combine(Path.GetDirectoryName(bundlePath),"StandaloneWindows64","wutheringtides.manifest"));
+        if (!manifest.Contains("Assets/WutheringTides/Ocean.shader") ||
+            manifest.Contains("Assets/WutheringTides/TerrainGI.raytrace") ||
+            manifest.Contains("Assets/WutheringTides/TerrainHit.shader"))
+            throw new Exception("Expected the ocean shader without a standalone terrain renderer");
 
         bool handled = false;
         foreach (var p in plugins)

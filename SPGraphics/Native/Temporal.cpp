@@ -7,6 +7,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -44,6 +45,29 @@ ffxFunctions ffx{};
 std::wstring folder,gameFolder;
 std::atomic<bool> pending{false};
 char provider[128]{};
+// Opt-in lifecycle diagnostics. Never append to an existing file or use a
+// caller-supplied filename. Write each boundary before entering a vendor API.
+HANDLE traceFile=INVALID_HANDLE_VALUE;
+void openTrace(){
+    wchar_t enabled[2]{},temp[MAX_PATH+1]{},name[MAX_PATH+80]{};
+    if(GetEnvironmentVariableW(L"SPG_TEMPORAL_TRACE",enabled,2)!=1 || enabled[0]!=L'1')return;
+    auto count=GetTempPathW(MAX_PATH,temp);
+    FILETIME start{},exit{},kernel{},user{};
+    if(!count || count>=MAX_PATH || !GetProcessTimes(GetCurrentProcess(),&start,&exit,&kernel,&user))return;
+    swprintf_s(name,L"%lsSPGTemporal-%lu-%08lX%08lX.log",temp,GetCurrentProcessId(),
+        start.dwHighDateTime,start.dwLowDateTime);
+    traceFile=CreateFileW(name,GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+}
+void writeTrace(HANDLE file,const char* stage,UINT64 a=0,UINT64 b=0){
+    if(file==INVALID_HANDLE_VALUE)return;
+    char line[192]{};
+    int length=sprintf_s(line,"%llu tid=%lu %s %llu %llu\r\n",GetTickCount64(),GetCurrentThreadId(),stage,a,b);
+    DWORD written=0;
+    if(length>0)WriteFile(file,line,DWORD(length),&written,nullptr);
+}
+void trace(const char* stage,UINT64 a=0,UINT64 b=0){
+    writeTrace(traceFile,stage,a,b);
+}
 struct Status { int owner,draws,resets,error; };
 // Slot 0 keeps the desktop ABI. Left and right must never exchange history.
 Status statuses[3]{};
@@ -124,7 +148,11 @@ struct Context {
     std::vector<Batch> batches;
     UINT64 last=0;
     ~Context(){
-        if(fsr)ffx.DestroyContext(&fsr,nullptr);
+        if(fsr){
+            trace("DestroyContext.begin",owner,last);
+            auto result=ffx.DestroyContext(&fsr,nullptr);
+            trace("DestroyContext.end",owner,unsigned(result));
+        }
     }
     void runFSR(const Frame& f, ID3D12GraphicsCommandList* list){
         if(!fsr){
@@ -207,6 +235,7 @@ std::vector<std::unique_ptr<Context>> retired;
 void retire(int slot){
     auto& active=contexts[slot];
     if(active){
+        trace("Retire.owner.fence",active->owner,active->last);
         retired.emplace_back(std::move(active));
         pending=true;
     }
@@ -269,9 +298,13 @@ void UNITY_INTERFACE_API deviceEvent(UnityGfxDeviceEventType event){
         dx->ConfigureEvent(eventId,&config);
     }
     if(event==kUnityGfxDeviceEventShutdown){
+        // All provider features must be gone before handing off the SDK.
+        trace("DeviceShutdown.begin",retired.size());
         for(auto& context:contexts)context.reset();
         retired.clear();
-        if(amd){FreeLibrary(amd);amd=nullptr;}
+        pending=false;
+        if(amd){trace("UnloadProvider.begin");FreeLibrary(amd);amd=nullptr;}
+        trace("DeviceShutdown.end");
     }
 }
 }
@@ -291,18 +324,34 @@ extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API UnityPluginLoad(IUnit
     };
     gameFolder=dir(nullptr);folder=dir(self);
     if(gameFolder.empty() || folder.empty())return;
+    openTrace();
+    trace("PluginLoad");
     eventId=graphics->ReserveEventIDRange(1);
     graphics->RegisterDeviceEventCallback(deviceEvent);
     deviceEvent(kUnityGfxDeviceEventInitialize);
 }
 extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API UnityPluginUnload(){
     if(graphics)graphics->UnregisterDeviceEventCallback(deviceEvent);
+    trace("PluginUnload");
+    if(traceFile!=INVALID_HANDLE_VALUE){CloseHandle(traceFile);traceFile=INVALID_HANDLE_VALUE;}
 }
 // The build script supplies the first 64 bits of its input digest.
 #ifndef SPG_NATIVE_REVISION
 #define SPG_NATIVE_REVISION 0ULL
 #endif
 EXPORT unsigned long long SPGRevision(){return SPG_NATIVE_REVISION;}
+// Version 1. Declare usable routes, not GPU support. The provider still
+// validates the actual device on the render thread when a context is created.
+EXPORT unsigned SPGCapabilities(){
+    if(folder.empty() || gameFolder.empty())return 0;
+    auto present=[](const std::wstring& path){
+        auto attrs=GetFileAttributesW(path.c_str());
+        return attrs!=INVALID_FILE_ATTRIBUTES && !(attrs&FILE_ATTRIBUTE_DIRECTORY);
+    };
+    unsigned flags=1u<<16;
+    if(present(folder+L"\\amd_fidelityfx_dx12.dll"))flags|=1u;
+    return flags;
+}
 EXPORT UnityRenderingEventAndData SPGConnect(int size,int* id){
     if(!id||!dx||!graphics||graphics->GetRenderer()!=kUnityGfxRendererD3D12||size!=sizeof(Frame)||folder.empty()||gameFolder.empty())return nullptr;
     // A bridge without its provider must leave the Unity desktop path available.

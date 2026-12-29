@@ -114,7 +114,7 @@ internal sealed partial class DxrTerrain
             return PackTint(EncodeTint(c));
         }
 
-        public uint FirstTint(MeshRenderer renderer,List<Material> slots,uint mask)
+        public uint FirstTint(Renderer renderer,List<Material> slots,uint mask)
         {
             bool overrides=renderer.HasPropertyBlock();
             if(overrides)renderer.GetPropertyBlock(perObject);
@@ -123,7 +123,7 @@ internal sealed partial class DxrTerrain
             return 0;
         }
 
-        Material Surface(Material source, bool uv, bool colors, bool detailed, MeshRenderer renderer, int slot, bool overrides, bool cutout, bool beacon)
+        Material Surface(Material source, bool uv, bool colors, bool detailed, Renderer renderer, int slot, bool overrides, bool cutout, bool beacon)
         {
             if (!source || !source.shader || source.renderQueue>2500) return material;
             string shaderName=source.shader.name;
@@ -179,7 +179,7 @@ internal sealed partial class DxrTerrain
             return b.hit;
         }
 
-        MaterialPropertyBlock Properties(MeshRenderer renderer,int slot)
+        MaterialPropertyBlock Properties(Renderer renderer,int slot)
         {
             renderer.GetPropertyBlock(perSlot,slot);
             // A nonempty per-slot block replaces the entire renderer block.
@@ -353,9 +353,10 @@ internal sealed partial class DxrTerrain
             return true;
         }
 
-        public Material[] Surfaces(MeshRenderer renderer,MeshFilter filter,Mesh mesh,Material[] previous,uint opaqueMask,uint cutouts,bool detailed,bool mobile,bool deforming,bool beacon)
+        public Material[] Surfaces(Renderer renderer,MeshFilter filter,Mesh mesh,Material[] previous,uint opaqueMask,uint cutouts,bool detailed,bool mobile,bool deforming,bool beacon,Material[] originalPaint=null)
         {
-            renderer.GetSharedMaterials(sourceSlots);
+            if(originalPaint==null)renderer.GetSharedMaterials(sourceSlots);
+            else {sourceSlots.Clear();sourceSlots.AddRange(originalPaint);}
             Observe(renderer,filter,mesh,sourceSlots,mobile,deforming,false);
             bool uv=mesh.HasVertexAttribute(VertexAttribute.TexCoord0);
             bool colors=mesh.HasVertexAttribute(VertexAttribute.Color);

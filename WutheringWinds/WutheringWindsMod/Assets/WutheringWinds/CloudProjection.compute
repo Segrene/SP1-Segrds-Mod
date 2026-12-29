@@ -1,0 +1,26 @@
+#pragma kernel SunTransmission
+#pragma kernel MirroredClouds
+#define WW_ULTRA 1
+#define WW_COMPUTE 1
+#include "CloudProjection.cginc"
+
+// Same pixel centres, texture orientation, step counts and half-float outputs
+// as the raster passes. Keep distinct UAVs for dispatches on one queue.
+RWTexture2D<float4> _SunMap;
+RWTexture2D<float4> _CloudMap;
+
+[numthreads(8,8,1)]
+void SunTransmission(uint3 id : SV_DispatchThreadID)
+{
+    uint w,h;
+    _SunMap.GetDimensions(w,h);
+    if (id.x<w && id.y<h) _SunMap[id.xy]=sunlightAt((float2(id.xy)+0.5)/float2(w,h));
+}
+
+[numthreads(8,8,1)]
+void MirroredClouds(uint3 id : SV_DispatchThreadID)
+{
+    uint w,h;
+    _CloudMap.GetDimensions(w,h);
+    if (id.x<w && id.y<h) _CloudMap[id.xy]=mirrorAt((float2(id.xy)+0.5)/float2(w,h));
+}

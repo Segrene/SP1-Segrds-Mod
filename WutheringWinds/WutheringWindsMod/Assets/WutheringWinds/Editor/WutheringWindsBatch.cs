@@ -18,7 +18,7 @@ public static class WutheringWindsBatch
     const string ModAuthor = "Segrene";
     const string ModDescription = "Fly through moving volumetric clouds, local showers and turbulent storm cells. Rain refracts the cockpit view, gusts affect flight and lightning can disrupt instruments or damage the aircraft. Includes classic cloud and rain options.";
     const int ModVersionMajor = 1;
-    const int ModVersionMinor = 1;
+    const int ModVersionMinor = 13;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     const string WorkshopTitle = "WutheringWinds";
@@ -144,6 +144,9 @@ public static class WutheringWindsBatch
         if (go == null) throw new Exception("Scene object not found: " + ObjectName);
 
         WeatherAssets.Attach(go);
+        var projection=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/WutheringWinds/CloudProjection.compute");
+        if (!projection) throw new Exception("Cloud projection shader missing");
+        go.GetComponent<WutheringWinds>().cloudProjection=projection;
         if (!EditorSceneManager.SaveScene(go.scene, ScenePath)) throw new Exception("Weather scene save failed");
 
         var winType = FindType("Jundroo.ModTools.Editor.ModBuilderWindow");
@@ -218,6 +221,9 @@ public static class WutheringWindsBatch
         string bundlePath = Path.Combine("ModAssetBundles", ModName + "." + ext);
         bool built = (bool)Call(win, winType, "BuildAssetBundles", bundlePath, buildTargets, true);
         if (!built) throw new Exception("BuildAssetBundles failed");
+        string manifest=File.ReadAllText(Path.Combine(Path.GetDirectoryName(bundlePath),"StandaloneWindows64","wutheringwinds.manifest"));
+        if (!manifest.Contains("Assets/WutheringWinds/CloudProjection.compute"))
+            throw new Exception("Missing cloud compute shader in Windows bundle");
 
         bool handled = false;
         foreach (var p in plugins)

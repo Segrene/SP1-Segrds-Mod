@@ -21,6 +21,7 @@ internal sealed class TemporalBridge : IDisposable
     const string Library="SPGTemporal";
     [DllImport(Library)] static extern IntPtr SPGConnect(int size,out int eventId);
     [DllImport(Library)] static extern ulong SPGRevision();
+    [DllImport(Library)] static extern uint SPGCapabilities();
     [DllImport(Library)] static extern IntPtr SPGQueue(ref Packet packet);
     [DllImport(Library)] static extern int SPGPairVersion();
     [DllImport(Library)] static extern IntPtr SPGQueuePair(ref Packet left,ref Packet right);
@@ -39,48 +40,87 @@ internal sealed class TemporalBridge : IDisposable
     }
     [DllImport(Library)] static extern void SPGRead(out Status status);
     [DllImport(Library)] static extern int SPGReadEye(int slot,out Status status);
-    static bool missingEyeStatus;
-    internal static bool StereoAvailable
+    [Flags]
+    internal enum Routes { None=0, Fsr=1, Sr=2, Rr=4, Stereo=8 }
+    static Routes routes;
+    internal static bool Supports(Routes required)
     {
-        get
-        {
-            if(missingEyeStatus || !Available)return false;
-            return ReadEyeSupport();
-        }
+        // Do not start a second NVIDIA session when Unity already has one.
+        // Reading device does not load or initialize NVUnityPlugin.
+        return Available && (routes & required)==required &&
+            ((required & (Routes.Sr|Routes.Rr|Routes.Stereo))==0 || UnityEngine.NVIDIA.GraphicsDevice.device==null);
     }
-    static bool ReadEyeSupport()
+    internal static bool StereoAvailable {get{return Supports(Routes.Sr|Routes.Stereo);}}
+
+    // The public 1.0 binary and source builds expose a stub returning zero
+    // for eye 1. Older private desktop bridges predate the eye query entirely.
+    internal static int DecodeRoutes(uint capabilities,ulong revision,int eye)
     {
-        try { Status status;return SPGReadEye(1,out status)==1; }
-        catch(EntryPointNotFoundException){missingEyeStatus=true;return false;}
+        if(capabilities!=0)
+        {
+            if((capabilities>>16)!=1)return 0;
+            var flags=(Routes)(capabilities&15);
+            if(eye!=1 || (flags&Routes.Sr)==0)flags&=~Routes.Stereo;
+            return (int)flags;
+        }
+        if(revision==0xA13FD98C4FF5F69DUL || eye==0)return (int)Routes.Fsr;
+        return (int)(Routes.Sr|Routes.Rr|Routes.Fsr|(eye==1?Routes.Stereo:Routes.None));
     }
 
     // Revision and eye queries are optional additions to the desktop ABI.
     // Identify the loaded module, including legacy installations, once.
     static void DescribeConnection()
     {
-        string revision="legacy";
-        try { revision=SPGRevision().ToString("X16"); }
+        ulong revision=0;
+        uint capabilities=0;
+        int eye=-1;
+        try { revision=SPGRevision(); }
         catch(EntryPointNotFoundException) { }
-        bool eyes=ReadEyeSupport();
-        string message="[SPGTemporal] Connected revision="+revision+" stereo="+eyes;
-        if(eyes)Debug.Log(message);
-        else Debug.LogWarning(message+". Desktop only. Update SPGTemporal.dll for VR.");
+        try { Status status;eye=SPGReadEye(1,out status); }
+        catch(EntryPointNotFoundException) { }
+        try { capabilities=SPGCapabilities(); }
+        catch(EntryPointNotFoundException) { }
+        routes=(Routes)DecodeRoutes(capabilities,revision,eye);
+        if((routes & (Routes.Sr|Routes.Rr))!=0)
+        {
+            try { idleRequest=SPGIdleV1();idleSupported=true; }
+            catch(EntryPointNotFoundException) { } // Legacy integrated bridge.
+        }
+        Debug.Log("[SPGTemporal] Connected revision="+(revision==0?"legacy":revision.ToString("X16"))+
+            " stereo="+StereoAvailable+" routes="+routes);
     }
     [DllImport(Library)] static extern int SPGPending();
+    [DllImport(Library)] static extern uint SPGIdleV1();
     [DllImport(Library)] static extern void SPGProvider(System.Text.StringBuilder name,int size);
 
     static IntPtr collector;
     static int collectId,collectAfter;
-    internal static void Collect()
+    static bool idleSupported,firstCollect;
+    static uint idleRequest;
+
+    // Never send a new event to a legacy or shared provider. Zero here
+    // means stop polling and must not reach the desktop release callback.
+    internal static long CollectionKey(bool idle,bool first,uint request,uint acknowledged,bool pending)
     {
-        // No subsequent render event is guaranteed after switching to Native.
-        if(collector==IntPtr.Zero || Time.frameCount<collectAfter)return;
-        if(SPGPending()==0){collector=IntPtr.Zero;return;}
+        if(idle)return first || acknowledged!=request ? long.MinValue | request : 0;
+        return first || pending ? -1 : 0;
+    }
+
+    internal static void Collect(bool external,bool immediate=false)
+    {
+        if(collector==IntPtr.Zero || (!immediate && Time.frameCount<collectAfter))return;
+        // SPGPending may still be zero while the release is queued. Always
+        // emit the first collection after it, in the same render stream.
+        bool idle=idleSupported && !external && UnityEngine.NVIDIA.GraphicsDevice.device==null;
+        var key=CollectionKey(idle,firstCollect,idleRequest,
+            idle && !firstCollect ? SPGIdleV1() : 0,!idle && !firstCollect && SPGPending()!=0);
+        if(key==0){collector=IntPtr.Zero;return;}
         using(var cmd=new CommandBuffer {name="SPGraphics collect completed contexts"})
         {
-            cmd.IssuePluginEventAndData(collector,collectId,new IntPtr(-1));
+            cmd.IssuePluginEventAndData(collector,collectId,new IntPtr(key));
             Graphics.ExecuteCommandBuffer(cmd);
         }
+        firstCollect=false;
         collectAfter=Time.frameCount+4;
     }
 
@@ -89,7 +129,6 @@ internal sealed class TemporalBridge : IDisposable
     internal static void RetryConnection()
     {
         if(available==false)available=null;
-        missingEyeStatus=false;
     }
     internal static bool Available
     {
@@ -144,6 +183,9 @@ internal sealed class TemporalBridge : IDisposable
     readonly int slot;
     internal TemporalBridge(ReconstructionPass pass,int eye=0)
     {
+        var required=pass.backend==4 ? Routes.Fsr : pass.backend==3 ? Routes.Rr : Routes.Sr;
+        if(!Supports(required) || (eye!=0 && !StereoAvailable))
+            throw new NotSupportedException("Unsupported temporal route: "+required);
         slot=eye;
         bindings=new Binding[pass.backend==3?9:pass.backend==4?6:4];
         callback=SPGConnect(Marshal.SizeOf(typeof(Packet)),out eventId);
@@ -244,6 +286,8 @@ internal sealed class TemporalBridge : IDisposable
             Graphics.ExecuteCommandBuffer(cmd);
         }
         collector=callback;collectId=eventId;collectAfter=Time.frameCount+4;
+        firstCollect=true;
+        idleRequest=unchecked(idleRequest+1);
         callback=IntPtr.Zero;
     }
 }

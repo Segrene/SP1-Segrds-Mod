@@ -1,4 +1,4 @@
-# SPGraphics 1.0 third-party notices
+# SPGraphics 1.2 third-party notices
 
 The [repository license](../LICENSE) covers the original code. The following components retain their respective terms. Keep the relevant notices with any redistributed copies.
 
@@ -11,7 +11,7 @@ The [repository license](../LICENSE) covers the original code. The following com
 
 - **SimplePlanes 1 ModTools.** Obtain the official package from your installation. It is required only for the Unity build. Keep the imported Jundroo files local. SimplePlanes and its assets belong to their respective owners.
 - **Unity.** Unity packages and built-in shader includes resolve through the editor. The optional native plug-in uses Unity's Native Plugin API headers from the editor. See the [Unity Companion License and copyright notice](Native/Licenses/Unity-Companion-License.txt) and [Unity's terms](https://unity.com/legal/licenses/unity-companion-license).
-- **FidelityFX SDK 1.1.4.** The optional bridge uses the [FidelityFX API headers](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4/ffx-api/include/ffx_api) during compilation. The [SDK license](Native/Licenses/FidelityFX.txt) applies to those portions. Supply the signed AMD runtime separately.
+- **FidelityFX SDK 1.1.4.** The optional bridge uses the [FidelityFX API headers](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4/ffx-api/include/ffx_api) during compilation. The [SDK license](Native/Licenses/FidelityFX.txt) applies to those portions. The [Windows release ZIP](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/SPGraphics-1.2-win64.zip) includes the signed AMD runtime and notices. Supply the runtime locally for source builds.
 - **DLSS.** The managed mod uses Unity's NVIDIA API and contains interop declarations for optional backends. The native source here builds the public FSR-only plug-in. NVIDIA SDK code, static libraries, Unity player plug-ins and GPU vendor runtimes are excluded. Consult the respective suppliers' terms before redistributing any external components.
 
 For the launcher's optional artwork, see [SPLauncher resources](../SPLauncher/README.md).

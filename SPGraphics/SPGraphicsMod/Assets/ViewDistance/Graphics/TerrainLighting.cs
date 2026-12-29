@@ -105,7 +105,7 @@ internal sealed partial class DxrTerrain
 
 // A single, world-locked layer of radiance and depth, including off-screen terrain.
 // Update outside camera callbacks. No per-frame scene traversal or CPU readback.
-public sealed class TerrainLighting
+public sealed partial class TerrainLighting
 {
     // This colour/depth map outlives a frame. A moving aircraft belongs
     // only in live geometry. Never retain its silhouette in the terrain.
@@ -225,6 +225,20 @@ public sealed class TerrainLighting
     float lastRange;
     public bool Active { get { return rays != null && tier > 0; } }
     internal bool Failed { get { return failed; } }
+    internal bool AcceptsOcean(Camera cam,Material water)
+    {
+        return !failed && water && cam==source && water==oceanMaterial && oceanRenderer && atlas && atlas.IsCreated();
+    }
+
+    internal bool BindSeaFloor(Material target)
+    {
+        if(!AcceptsOcean(source,oceanMaterial) || !(extent>0))return false;
+        var centreLocal=centre-origin;
+        target.SetVector("_BeamBed",new Vector4(centreLocal.x,centreLocal.z,.5f/extent,Ceiling));
+        target.SetFloat("_BeamSpan",SpanY);
+        target.SetTexture("_BeamFloor",atlas,RenderTextureSubElement.Depth);
+        return true;
+    }
     int preparedFrame=-1;
     internal bool PreparedFor(Camera cam,LightingProfile profile)
     {
@@ -357,6 +371,16 @@ public sealed class TerrainLighting
                 cfg.RaySun*0.01f * Mathf.Clamp01(env.SunVisibility) * Mathf.Clamp01(env.Daylight), cfg.RayRange));
             material.SetVector("_TerrainSun", env.SunDirection.normalized);
             material.SetVector("_TerrainGrid", new Vector4(Ceiling, SpanY, 2*extent/atlas.width, tier));
+            // The opaque ocean itself owns the camera depth. Use the
+            // existing water-free overhead capture for shallow receivers.
+            if(water && ocean.HasProperty("_WTBedMap"))
+            {
+                var anchor=centre-offset;
+                ocean.SetTexture("_WTBedDepth",atlas,RenderTextureSubElement.Depth);
+                ocean.SetTexture("_WTBedColour",atlas,RenderTextureSubElement.Color);
+                ocean.SetVector("_WTBedMap",new Vector4(anchor.x,anchor.z,.5f/extent,1));
+                ocean.SetVector("_WTBedGrid",new Vector4(Ceiling,SpanY,2*extent/atlas.width,0));
+            }
             Bind(cam, offset, cfg);
         }
         catch (Exception ex)
@@ -576,7 +600,7 @@ public sealed class TerrainLighting
     void Prepare(Camera cam)
     {
         bool nearSurface=dxr.IsPlaneSurfaceCamera(cam);
-        bool near=nearSurface || cam==planeCamera;
+        bool near=nearSurface || cam==planeCamera || dxr.IsNearGlass(cam);
         if (cam != source && cam != partner && !near) return;
         // A recording exception must never replay a previous probe correction
         // or the previous frame's GI blend.
@@ -610,7 +634,8 @@ public sealed class TerrainLighting
             // The world already advanced the scene, GI and temporal history.
             // Only project this lens's own opaque receivers into that scene.
             var correction=nearSurface ? dxr.PrepareSurfaces(cam,atlas,settings,eye,x,y,z,lastSun,daylight,extent) : null;
-            if(cam==planeCamera)PreparePlaneLight(cam,correction,eye,x,y,z);
+            if(cam==planeCamera && !dxr.UsingPath(cam))PreparePlaneLight(cam,correction,eye,x,y,z);
+            dxr.PrepareGlass(cam,atlas,settings,eye,x,y,z,lastSun,daylight,extent);
             return;
         }
         material.SetVector("_TerrainEye", new Vector4(eye.x,eye.y,eye.z,0.5f/extent));
@@ -636,7 +661,8 @@ public sealed class TerrainLighting
             // destination by (1 - loss), including its original reflection.
             // On a skipped or failed recording keep the regular GI path.
             var surface=xrWorld ? null : dxr.PrepareSurfaces(cam,atlas,settings,eye,x,y,z,lastSun,daylight,extent);
-            if (tier > 0) ApplyHardware(surface ?? rays);
+            if (tier > 0 && !dxr.UsingPath(cam)) ApplyHardware(surface ?? rays);
+            if(!xrWorld && !partner)dxr.PrepareGlass(cam,atlas,settings,eye,x,y,z,lastSun,daylight,extent);
             if((partner || xrWorld) && dxr.MirrorActive && oceanRenderer)
             {
                 int pass=oceanMaterial.FindPass("WATER_REFLECTIONS");
@@ -670,6 +696,12 @@ public sealed class TerrainLighting
         {
             overhead.targetTexture = null;
             ReleaseResource(overhead.gameObject);
+        }
+        if(oceanMaterial && oceanMaterial.HasProperty("_WTBedMap"))
+        {
+            oceanMaterial.SetVector("_WTBedMap",Vector4.zero);
+            oceanMaterial.SetTexture("_WTBedDepth",null);
+            oceanMaterial.SetTexture("_WTBedColour",null);
         }
         if (atlas) { atlas.Release(); ReleaseResource(atlas); }
         if (material) ReleaseResource(material);

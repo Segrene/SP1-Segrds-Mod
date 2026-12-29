@@ -2,40 +2,54 @@
 
 Independent mods for **SimplePlanes 1** on PC. This repository includes seven Unity mod projects, the optional FSR bridge and the Windows launcher.
 
-[**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**SPGraphics 1.0**](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0) · [**All releases**](https://github.com/Segrene/SP1-Segrds-Mod/releases) · [**SimplePlanes 2 mods**](https://github.com/Segrene/SP2-Segrds-Mod)
+[**Project page**](https://segrene.github.io/SP1-Segrds-Mod/) · [**Graphics, weather and ocean downloads**](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.2) · [**All releases**](https://github.com/Segrene/SP1-Segrds-Mod/releases) · [**SimplePlanes 2 mods**](https://github.com/Segrene/SP2-Segrds-Mod)
 
-> **AI disclosure** — These mods contain AI-generated code, and AI helped write the documentation. Bugs and inaccuracies may remain; please report issues on [GitHub Issues](https://github.com/Segrene/SP1-Segrds-Mod/issues).
+> **AI disclosure** — These mods contain AI-generated code, and AI helped write the documentation. Please report bugs and inaccuracies on [GitHub Issues](https://github.com/Segrene/SP1-Segrds-Mod/issues).
 
-## SPGraphics 1.0 · Windows x64
+## Graphics, weather and ocean · Windows x64
 
-[**Download SPGraphics 1.0**](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPGraphics-1.0-win64.zip) · [Optional SPLauncher 0.3](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPLauncher-0.3-win64.zip) · [Setup and recovery](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0)
+Each mod runs on its own. Install any combination, then press **F8** in flight to open the shared controls.
 
-[**SPGraphics 1.0 source and build**](SPGraphics/) · [FSR bridge](SPGraphics/Native/) · [SPLauncher 0.3](SPLauncher/) · [Third-party notices](SPGraphics/THIRD_PARTY.md)
+| Download | Steam Workshop | What it adds |
+| --- | --- | --- |
+| [**SPGraphics 1.2**](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/SPGraphics-1.2-win64.zip) | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3864190617) | Extended view distance, Vanilla Enhanced materials, lighting, reflections, cinematic effects and path-traced photos. |
+| [**WutheringWinds 1.13**](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/WutheringWinds-1.13-win64.zip) | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) | Fly through layered clouds, rain and thunderstorms. Look for rainbows in sunlit showers. |
+| [**WutheringTides 1.18**](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/WutheringTides-1.18-win64.zip) | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) | Rolling waves, whitecaps, screen-space reflections, moving ship decks and optional buoyancy. |
+| [**SPLauncher 0.4**](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/SPLauncher-0.4-win64.zip) | GitHub only | Optional DX11/DX12 selector and launcher. Requires the .NET 9 Desktop Runtime for Windows x64. |
+
+**Install** via Steam Workshop or close the game and copy the contents of each mod ZIP's `Mods` folder to `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\`. Enable one copy of each mod, disable **ViewDistance** if using SPGraphics, then restart. Extract the optional launcher to a separate folder. See [setup and recovery](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.2) for the full instructions.
+
+## SPGraphics 1.2
 
 [![The tail fin, green stripe and red light reflected in the glossy wing of a jet above the coast.](docs/images/spgraphics-1.0-rt.png)](docs/images/spgraphics-1.0-rt.png)
 
-*Captured in SimplePlanes 1 at 3840 × 2160 with polished paint and DX12 ray-traced reflections.*
+*From the SPGraphics 1.0 release. Captured in SimplePlanes 1 at 3840 × 2160 with polished paint and DX12 ray-traced reflections.*
 
-SPGraphics extends view distance and updates lighting and materials in flight. Vanilla Enhanced is included. Close the game and copy both files from the ZIP's `Mods` folder to `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\`. Enable **SPGraphics**, disable **ViewDistance** and restart.
+**Start with Native output.** DX11 supports the standard lighting path. For optional DX12 FSR 3.1, the SPGraphics ZIP contains both DLLs and their notices. With the game closed, back up existing plug-ins and copy the two DLLs from `SimplePlanes_Data\Plugins\x86_64\` to the matching folder beside `SimplePlanes.exe`. A Workshop subscription installs the mod only. Check **F8 → SPGraphics → Output → World output** for the active method. Unity can run DLSS Super Resolution on supported systems with the FSR plug-in installed. The release excludes the Ray Reconstruction bridge.
 
-**Ray tracing is off by default.** Choose **DX12 → Launch game** in SPLauncher or add `-force-d3d12` to Steam launch options. With a DXR-capable GPU, open **F8 → SPGraphics** in flight. Enable **Lighting → Prefer hardware rays (DX12)** and **Reflections → Opaque RT reflections**.
+**Ray tracing is off by default.** Choose **DX12 → Launch game** in SPLauncher or add `-force-d3d12` to Steam launch options. With a DXR-capable GPU, enable **SPGraphics → Lighting → Prefer hardware rays (DX12)** in flight. If Tides manages lighting, use **WutheringTides → Quality → Ultra** and its **Lighting** page instead. Then try **SPGraphics → Reflections → Opaque RT reflections**.
 
-Tested on one RTX 3090 system. Other systems may experience graphics issues or crashes. To switch back, remove the launch flag or use `-force-d3d11`. Use the launcher's regular launch button. Its optional benchmark expects an older internal version number.
+**Photo** saves HUD-free PNGs in flight and in the aircraft designer. Use desktop DX12 with hardware rays. Try 640 px at 16 samples per pixel first.
+
+- **In flight**, select Native output. Keep terrain lighting, Live GI and surface materials enabled. If Tides manages lighting, use its Ultra settings for these options. Pause the flight, then choose **Photo → Capture PNG**.
+- **In the designer**, open **Photo → Designer preview** in perspective view. Choose **Studio lighting and floor** for an optional backdrop.
+
+The camera can accumulate up to 256 samples per pixel at 1080p. The 4K option and real-time **Unified PT** are experimental. **Lighting → Flight post-processing** has separate controls for colour grading, grain, bloom and lens flare.
+
+Testing was limited to one RTX 3090 system. Other systems may experience graphics issues or crashes. FSR 3.1 can leave bright or dark trails on high-contrast edges. Try Native output or switch back to DX11 by removing the DX12 launch option and selecting DX11.
 
 ## Other mods
 
 | Mod | Version | Scope | Links | Summary |
 | --- | --- | --- | --- | --- |
-| **WutheringWinds** | 1.1 | Weather | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858273899) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringWinds.spmod) | Fly through layered clouds, local rain and thunderheads with wind shear, turbulence and adjustable lightning effects. |
-| **WutheringTides** | 1.1 | Ocean | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858274015) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/WutheringTides.spmod) | GPU waves, whitecaps, moving ship decks and optional wave buoyancy. Auto mode follows WutheringWinds. |
 | **AceCamera** | 1.6 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856019838) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/AceCamera.spmod) | Start flights in Ace Camera and skip selected views when cycling manually. Includes optional cockpit and aircraft camera motion, customizable chase profiles, dynamic FOV and Target Hold. |
 | **FlightHUD** | 1.23 | Flight | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841894894) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/FlightHUD.spmod) | Pair with WutheringWinds for storm cells, wind and lightning alerts on the HUD and weather radar on the minimap and World Map. Optionally hide dynamic FT labels while the HUD is visible. Includes route guidance, flight instruments and combat displays. |
 | **RefModel** | 3.5 | Designer | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841843951) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/RefModel.spmod) | 3D wireframe reference viewer (`.obj`, `.gltf`, `.glb`) with world/cockpit anchoring, edge-angle filtering, fuselage frames, wing ribs, and centerline profile. |
 | **ViewDistance** | 1.12 | Global | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3841350603) · [Download](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/v2026.12.20/ViewDistance.spmod) | F9 keeps the desktop controls visible. Press Insert to hide or restore them. Adjust island loading, camera range, fog, sea surface, terrain detail and LOD. |
 
-## Install the six mods above
+## Install the other four mods
 
-Subscribe on **Steam Workshop** or get the [Windows and macOS bundles](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/v2026.12.20). Place the downloaded `.spmod` files in this folder.
+Subscribe on **Steam Workshop** or use the [earlier Windows and macOS bundles](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/v2026.12.20). Those bundles include older versions of Winds and Tides. Place only the `.spmod` files you need in this folder.
 
 ```text
 %USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\
@@ -45,7 +59,7 @@ Then enable them from the in-game **Mods** menu and restart SimplePlanes.
 
 ## PC VR
 
-FlightHUD, AceCamera, ViewDistance, WutheringWinds and WutheringTides now support desktop and PC VR in the same downloads. Update all five if you use them together. For the separate **SimplePlanes VR** PC game, place the files in `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes VR\Mods\` and enable them there.
+FlightHUD, AceCamera, ViewDistance, WutheringWinds and WutheringTides support desktop and PC VR in the same downloads. For the separate **SimplePlanes VR** PC game, place the files in `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes VR\Mods\` and enable them there. SPGraphics still capture, designer preview, Unified PT, ray-traced glass and cinematic effects are desktop-only.
 
 - **Kneeboard** — Grab the tablet with either hand or drag the top bar. Tap the percentage to resize it. **DOCK** returns it to your seat. After **HIDE**, press **B** in flight and select **MOD TABLET** above the radial menu.
 - **Settings** — Select a mod from the list. **LIST** returns to your previous position. The right keys scroll the list or settings. **DAY**, **NIGHT** and **BRT + / −** adjust tablet brightness across all pages.
@@ -55,9 +69,11 @@ FlightHUD, AceCamera, ViewDistance, WutheringWinds and WutheringTides now suppor
 
 ## Weather and ocean
 
-Open **WW** in flight to choose one of 16 weather presets. Try **Calm** for a light breeze or **Tempest** for severe storms. Thunderstorms can produce flashes, damage and brief instrument failures. Use **WT** to select the sea state or tune ship motion and buoyancy. Both mods work independently. With both enabled, choose **Auto** and **Link WutheringWinds weather** in WT to synchronize the sea with the weather.
+Open **F8 → WutheringWinds** in flight and try **Calm** for a light breeze or **Tempest** for severe storms. Thunderstorms can produce flashes, damage and brief instrument failures. In **WutheringTides**, choose a sea state or tune ship motion and buoyancy. With both mods enabled, choose **Auto** and **Link WutheringWinds weather** to synchronize the sea with the weather.
 
-**Insert** hides or restores the buttons and open windows for WutheringWinds, WutheringTides, FlightHUD, AceCamera and ViewDistance. These controls stay visible when **F9** hides the stock interface.
+Ultra clouds and waves work independently of SPGraphics. With Winds Ultra and Tides Ultra together, clouds can reflect on the water. SPGraphics supplies lighting in rain and mist, terrain lighting and DXR water reflections. Version 1.2 adds mist shadows on compatible DXR systems, wave caustics and optional clouds and water in flight photos.
+
+**Insert** hides or restores the shared desktop controls. **F9** controls the stock interface separately.
 
 ## FlightHUD and WutheringWinds
 
@@ -89,7 +105,7 @@ To remove a mod, disable it in the in-game **Mods** menu and delete its `.spmod`
 
 ## Build from source
 
-For **SPGraphics 1.0**, follow the [Windows build instructions](SPGraphics/README.md). The project includes Vanilla Enhanced. The [FSR 3.1 bridge](SPGraphics/Native/README.md) and [SPLauncher 0.3](SPLauncher/README.md) build separately. The original release tag predates the source publication. Use this checkout for the source.
+For **SPGraphics 1.2**, follow the [Windows build instructions](SPGraphics/README.md). The project includes Vanilla Enhanced. The [FSR 3.1 bridge](SPGraphics/Native/README.md) and [SPLauncher 0.4](SPLauncher/README.md) build separately. See the [third-party notices](SPGraphics/THIRD_PARTY.md) for local dependencies.
 
 ### Other Unity mods
 
@@ -118,7 +134,7 @@ unity run "RefModel\RefModelMod"         --editor-version 2022.3.9f1 -- -execute
 unity run "ViewDistance\ViewDistanceMod" --editor-version 2022.3.9f1 -- -executeMethod ViewDistanceBatch.BuildMod
 ```
 
-To build Steam Workshop packages (Windows + macOS, identical to the Workshop release; close SimplePlanes first, output goes to `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\`):
+The following Workshop builds target Windows and macOS. The downloads for Winds 1.13 and Tides 1.18 target Windows x64. Close SimplePlanes and back up installed copies before running these commands. They write directly to `%USERPROFILE%\AppData\LocalLow\Jundroo\SimplePlanes\Mods\`.
 
 ```powershell
 unity run "WutheringWinds\WutheringWindsMod" --editor-version 2022.3.9f1 -- -executeMethod WutheringWindsBatch.BuildWorkshopMod

@@ -67,14 +67,16 @@ internal static class OceanAssets
         float d1 = 9f;
         float d2 = 9f;
 
-        for (int oy = -1; oy <= 1; oy++)
+        // Full-cell jitter removes the preferred spacing of neighbouring bubbles.
+        // Include a second ring so the second nearest point also crosses seams.
+        for (int oy = -2; oy <= 2; oy++)
         {
-            for (int ox = -1; ox <= 1; ox++)
+            for (int ox = -2; ox <= 2; ox++)
             {
                 int gx = cx + ox;
                 int gy = cy + oy;
-                float rx = gx + 0.15f + 0.70f * Hash2(gx, gy, cells, seed);
-                float ry = gy + 0.15f + 0.70f * Hash2(gx, gy, cells, seed + 17);
+                float rx = gx + Hash2(gx, gy, cells, seed);
+                float ry = gy + Hash2(gx, gy, cells, seed + 17);
                 float dx = rx - px;
                 float dy = ry - py;
                 float d = Mathf.Sqrt(dx * dx + dy * dy);
@@ -94,7 +96,7 @@ internal static class OceanAssets
         return edge;
     }
 
-    static Texture2D BakeOceanDetail()
+    static void BakeOceanDetail(Texture2D tex)
     {
         var heights = new float[Size * Size];
         var pixels = new Color32[Size * Size];
@@ -130,7 +132,11 @@ internal static class OceanAssets
                 float dhdy = (heights[yp * Size + x] - heights[ym * Size + x]) * NormalGain;
                 Vector3 n = new Vector3(-dhdx, -dhdy, 1f).normalized;
 
-                float worley = TileWorleyFoam(u, v, 10, 419) * 0.62f + TileWorleyFoam(u + 0.23f, v + 0.61f, 20, 521) * 0.38f;
+                // Distort the foam domain independently from the normal map.
+                // Integer periods preserve the wrap at both texture borders.
+                float s = u + (TileFbm(u,v,4,3,823) - 0.5f) * 0.16f;
+                float t = v + (TileFbm(u,v,5,3,997) - 0.5f) * 0.16f;
+                float worley = TileWorleyFoam(s, t, 13, 419) * 0.62f + TileWorleyFoam(s + 0.23f, t + 0.61f, 29, 521) * 0.38f;
                 float fbmFoam = TileFbm(u, v, 6, 4, 613);
                 float foam = Mathf.Clamp01(worley * 0.58f + fbmFoam * 0.62f - 0.12f);
 
@@ -145,14 +151,11 @@ internal static class OceanAssets
             }
         }
 
-        var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true);
-        tex.name = "WT_OceanDetail";
         tex.wrapMode = TextureWrapMode.Repeat;
         tex.filterMode = FilterMode.Trilinear;
         tex.anisoLevel = 4;
         tex.SetPixels32(pixels);
         tex.Apply(true, false);
-        return tex;
     }
 
     internal static Material Load()
@@ -161,12 +164,15 @@ internal static class OceanAssets
         if (shader == null || ShaderUtil.ShaderHasError(shader))
             throw new Exception("Ocean shader unavailable or failed to compile");
 
-        Texture2D detail = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "OceanDetail.asset");
-        if (detail == null)
-        {
-            detail = BakeOceanDetail();
-            AssetDatabase.CreateAsset(detail, Root + "OceanDetail.asset");
-        }
+        // Update the existing asset in place so its GUID and prefab references
+        // stay intact even after the generator changes.
+        const string path = Root + "OceanDetail.asset";
+        Texture2D detail = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        bool create = detail == null;
+        if (create) detail = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true);
+        BakeOceanDetail(detail);
+        if (create) AssetDatabase.CreateAsset(detail, path);
+        else EditorUtility.SetDirty(detail);
 
         Material material = AssetDatabase.LoadAssetAtPath<Material>(Root + "Ocean.mat");
         if (material == null)

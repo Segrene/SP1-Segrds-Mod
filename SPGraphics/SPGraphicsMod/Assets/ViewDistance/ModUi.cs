@@ -31,7 +31,6 @@ namespace SgModUi
         public static readonly Color OffText = new Color(0.75f, 0.75f, 0.75f);
         public static readonly Color OffButton = new Color(0.6f, 0.6f, 0.6f);
         public static readonly Color SelectedText = new Color(0.4f, 0.95f, 1f);
-
         public static readonly Color WindowBack = new Color(0.045f, 0.085f, 0.09f, 0.78f);
 
         static readonly CultureInfo IC = CultureInfo.InvariantCulture;
@@ -623,10 +622,8 @@ namespace SgModUi
             }
             if (Event.current.type == EventType.Layout) PlanBody(h);
             content = fn;
-
             float barW = bodyScrolls ? GUI.skin.verticalScrollbar.fixedWidth + GUI.skin.verticalScrollbar.margin.horizontal : 0f;
             Rect = GUILayout.Window(Id, Rect, backed, Title, GUILayout.Width(winW + barW));
-
             Rect.x = Mathf.Clamp(Rect.x, 0f, Mathf.Max(0f, w - Rect.width));
             Rect.y = Mathf.Clamp(Rect.y, 0f, Mathf.Max(0f, h - Rect.height));
             return Rect;
@@ -668,7 +665,6 @@ namespace SgModUi
             float top = bodyTop >= 0f ? bodyTop : 120f;
             float limit = Mathf.Max(120f, h - 8f - top - FooterReserve());
             bool scrolls = bodyContent > limit + 1f;
-
             if (scrolls != bodyScrolls || (scrolls && Mathf.Abs(limit - bodyLimit) > 1f)) Rect.height = 10f;
             bodyScrolls = scrolls;
             bodyLimit = limit;
@@ -736,7 +732,6 @@ namespace SgModUi
         {
             Pos = new Vector2(-1f, -1f);
             if (GameUi.HmdActive) VrTabletShared.Dock();
-
         }
 
         public int Draw(string label, bool on, bool active, float w, float h)
@@ -753,7 +748,6 @@ namespace SgModUi
             int id = GUIUtility.GetControlID(FocusType.Passive);
             Event e = Event.current;
             EventType type = e.GetTypeForControl(id);
-
             if ((pressed || dragging) && GUIUtility.hotControl != id)
             {
                 if (dragging) { Pos = Fraction(r, w, h); result = Moved; }
@@ -945,7 +939,6 @@ namespace SgModUi
             Vector3 l0 = t.InverseTransformPoint(uiCam.ScreenToWorldPoint(new Vector3(x0, y0, depth)));
             Vector3 l1 = t.InverseTransformPoint(uiCam.ScreenToWorldPoint(new Vector3(x1, y1, depth)));
             bc.center = new Vector3((l0.x + l1.x) * 0.5f, (l0.y + l1.y) * 0.5f, 0f);
-
             bc.size = new Vector3(Mathf.Abs(l1.x - l0.x), Mathf.Abs(l1.y - l0.y), 0.01f);
 
             Vector3 m = Input.mousePosition;
@@ -987,7 +980,6 @@ namespace SgModUi
             catch (Exception e) { Debug.Log("[" + name + "] blocker prefab failed: " + e.Message); }
             if (go == null) go = new GameObject();
             go.name = name + "InputBlocker" + i;
-
             foreach (var b in go.GetComponentsInChildren<Behaviour>(true))
                 if (b != null && b.GetType().Name == "UIStretch") b.enabled = false;
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = UiLayer;
@@ -1532,7 +1524,6 @@ namespace SgModUi
         {
             if (locked)
             {
-
                 if (SetEnabled(false) && !disabledByUs)
                 {
                     Owners().Add(token);
@@ -1541,7 +1532,6 @@ namespace SgModUi
             }
             else if (disabledByUs)
             {
-
                 if (owners.Count == 1 && !LegacyOwner() && !SetEnabled(true)) return;
                 owners.Remove(token);
                 disabledByUs = false;
@@ -1581,7 +1571,6 @@ namespace SgModUi
             }
             catch (Exception e)
             {
-
                 pKeyboard = pEnabled = null;
                 if (!warned) Debug.Log("[SgModUi] keyboard lock failed: " + e.Message);
                 warned = true;

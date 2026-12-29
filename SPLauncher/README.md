@@ -1,10 +1,10 @@
-# SPLauncher 0.3
+# SPLauncher 0.4
 
-An optional Windows x64 launcher for SimplePlanes 1. Build with the .NET 9 SDK on Windows. Running it requires the .NET 9 Desktop Runtime. The game and Unity editor are unnecessary for the build and offline checks.
+An optional Windows x64 launcher for SimplePlanes 1. [Download SPLauncher 0.4](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.2/SPLauncher-0.4-win64.zip) or build it with the .NET 9 SDK on Windows. Running it requires the .NET 9 Desktop Runtime. The game and Unity editor are unnecessary for the build and offline checks.
 
 ## Prepare the two WPF resources
 
-Use the [original 0.3 ZIP](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPLauncher-0.3-win64.zip). Run these commands at the repository root, adjusting the download path.
+Version 0.4 reuses the same two resources as 0.3. For the build helper, download the [original 0.3 ZIP](https://github.com/Segrene/SP1-Segrds-Mod/releases/download/spgraphics-v1.0/SPLauncher-0.3-win64.zip). It checks that archive's exact hash and layout. Run these commands at the repository root, adjusting the download path.
 
 ```powershell
 python .\SPLauncher\restore_art.py "$HOME\Downloads\SPLauncher-0.3-win64.zip"
@@ -19,4 +19,4 @@ You can also supply your own `SPLauncher/Assets/Flight.jpg` (16:9) and `SPLaunch
 
 `SPLauncher/Build/SPLauncher.exe` is a framework-dependent single-file build. The optional checks use synthetic files under `SPLauncher/bin/Checks/Temp`. They leave installed mods and saved aircraft alone.
 
-Use **Launch game** with SPGraphics 1.0. The older comparison workflow expects an internal version number and can show a warning for 1.0. The project retains its original embedded update manifest.
+Select **DX11** or **DX12** and choose **Launch game**. The optional comparison now recognizes SPGraphics 1.x releases. Enable one copy and disable ViewDistance before comparing. The launcher keeps its original embedded update manifest. Download the [current graphics, weather and ocean packages](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.2) separately.

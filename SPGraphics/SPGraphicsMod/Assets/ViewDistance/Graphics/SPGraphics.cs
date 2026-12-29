@@ -11,6 +11,9 @@ public sealed partial class SPGraphics : MonoBehaviour
 {
     public const string Version=ViewDistance.Version;
     public Shader lighting, atmosphere, hit;
+    public Shader cinematic,flightSources;
+    readonly FlightFilm film=new FlightFilm();
+    bool filmFold;
     public Shader airfieldShader, beaconShader;
     public Shader aircraftPaint, wheelShade;
     public Shader cockpitShader;
@@ -21,7 +24,7 @@ public sealed partial class SPGraphics : MonoBehaviour
     internal readonly CockpitLighting cockpit=new CockpitLighting();
     public RayTracingShader lampRays;
     internal readonly AirframeFinish airframe=new AirframeFinish();
-    public TextAsset defaultPack;
+    public TextAsset defaultPack,defaultStudio;
     public Texture2D defaultPaving,defaultBasalt;
     readonly SPGContentPacks packs=new SPGContentPacks();
     internal SPGContentPack Content {get;private set;}
@@ -29,11 +32,15 @@ public sealed partial class SPGraphics : MonoBehaviour
     internal Texture2D basalt {get{return Content?.Basalt;}}
     public RayTracingShader surfaceRays, nearSurfaceRays;
     public Shader surfaceComposite;
+    public RayTracingShader glassRays,nearGlassRays;
+    public RayTracingShader unifiedRays,nearUnifiedRays;
+    public Shader glassPane;
+    internal bool UsesGlass(Camera cam,Renderer r){return terrain.dxr.PaneManaged(cam,r);}
     internal readonly Airfield airport=new Airfield();
     Terrain cliff;
     float findLand;
     bool cliffActive;
-    public RayTracingShader rays,materialRays,sunRays,waterRays,reflectionRays;
+    public RayTracingShader rays,materialRays,sunRays,waterRays,reflectionRays,photoRays;
     static SPGraphics instance;
     readonly TerrainLighting terrain=new TerrainLighting();
     SPGReconstruction reconstruction;
@@ -103,6 +110,10 @@ public sealed partial class SPGraphics : MonoBehaviour
     SPGCleanup cleanup;
     Func<Camera,bool> cloudAir;
     int waterFrame=-1, waterSitesFrame=-1;
+    // IMGUI processes pointer input before Tides submits this frame, but
+    // repaints after LateUpdate. Hit-test the layout the player last saw.
+    // The renderer must still reject packets from any other frame.
+    bool panelWaterLinked, panelWaterCapture;
     Vector3 waterOrigin;
     float altitude,seaHeight;
     LightingSun currentSun;
@@ -156,6 +167,53 @@ public sealed partial class SPGraphics : MonoBehaviour
         public float shade=65, spill=50;
         public int quality=2;
         public float aerial=100, shafts=75, bounce=100, occlusion=65;
+        public bool photoGlass,flightGlass,photoWeather,photoWater;
+        public bool unifiedPT;
+
+        // SP1's player can drop nested mod-defined types from JsonUtility
+        // even when the same data round-trips in the editor. Keep the file
+        // flat and pass independent value snapshots to the renderers.
+        public bool photoLut,photoGrain,photoBloom,photoFlare;
+        public bool flightLut,flightGrain,flightBloom,flightFlare;
+        public int photoPalette,flightPalette;
+        public float photoMix,photoNoise,photoGlow,photoGhosts;
+        public float flightMix,flightNoise,flightGlow,flightGhosts;
+
+        public Options() { photoFilm=flightFilm=FilmSettings.Defaults; }
+
+        internal FilmSettings photoFilm
+        {
+            get { return new FilmSettings {
+                lut=photoLut,grain=photoGrain,bloom=photoBloom,flare=photoFlare,palette=photoPalette,
+                mix=photoMix,noise=photoNoise,glow=photoGlow,ghosts=photoGhosts }; }
+            set
+            {
+                photoLut=value.lut;photoGrain=value.grain;photoBloom=value.bloom;photoFlare=value.flare;
+                photoPalette=value.palette;photoMix=value.mix;photoNoise=value.noise;
+                photoGlow=value.glow;photoGhosts=value.ghosts;
+            }
+        }
+
+        internal FilmSettings flightFilm
+        {
+            get { return new FilmSettings {
+                lut=flightLut,grain=flightGrain,bloom=flightBloom,flare=flightFlare,palette=flightPalette,
+                mix=flightMix,noise=flightNoise,glow=flightGlow,ghosts=flightGhosts }; }
+            set
+            {
+                flightLut=value.lut;flightGrain=value.grain;flightBloom=value.bloom;flightFlare=value.flare;
+                flightPalette=value.palette;flightMix=value.mix;flightNoise=value.noise;
+                flightGlow=value.glow;flightGhosts=value.ghosts;
+            }
+        }
+
+        internal bool DrawFilm(bool flight)
+        {
+            var settings=flight?flightFilm:photoFilm;
+            if(!settings.Draw(true,true))return false;
+            if(flight)flightFilm=settings;else photoFilm=settings;
+            return true;
+        }
 
         static float Safe(float value, float fallback, float max)
         {
@@ -165,6 +223,23 @@ public sealed partial class SPGraphics : MonoBehaviour
         {
             bool ultra=trial=="Ultra11" || trial=="Ultra12";
             return new Options { enabled=separate && trial!="Stock", quality=ultra?3:2, hardware=trial=="Ultra12" };
+        }
+
+        // All option fields are values. Preserve unrelated knobs, including
+        // the user's aircraft finish, VR settings and upscaler quality.
+        internal Options Preset(int level)
+        {
+            if(level<0 || level>2)throw new ArgumentOutOfRangeException(nameof(level));
+            var value=(Options)MemberwiseClone();
+            value.upscaler=0;
+            value.enabled=value.vanillaEnhanced=level!=0;
+            value.hardware=value.surfaceReflections=level==2;
+            if(value.enabled)
+            {
+                value.indirect=value.live=value.materials=true;
+                value.quality=level==2 ? 3 : 2;
+            }
+            return value;
         }
 
         internal static Options Load(string path,string legacy,out bool preserve)
@@ -201,6 +276,12 @@ public sealed partial class SPGraphics : MonoBehaviour
             result.cabinPower=Safe(result.cabinPower,100,150);
             result.spill=Safe(result.spill,50,100);
             result.quality=Mathf.Clamp(result.quality,1,3);
+            var photo=result.photoFilm;
+            var flight=result.flightFilm;
+            photo.Clamp();
+            flight.Clamp();
+            result.photoFilm=photo;
+            result.flightFilm=flight;
             if(result.upscaler<0 || result.upscaler>4)result.upscaler=0;
             result.preset=Mathf.Clamp(result.preset,0,2);
             result.vrPreset=Mathf.Clamp(result.vrPreset,0,2);
@@ -209,7 +290,7 @@ public sealed partial class SPGraphics : MonoBehaviour
             return result;
         }
     }
-    Options options=new Options();
+    Options options=new Options(),beforePreset;
     static readonly string[] tiers={"Fast","High","Ultra"};
     string config;
     bool advanced, conflict, preserveConfig;
@@ -259,7 +340,7 @@ public sealed partial class SPGraphics : MonoBehaviour
         get
         {
             return (options.enabled?1:0) | (options.indirect?2:0) | (options.hardware?4:0) |
-                   (advanced?8:0) | (WaterLinked?16:0) | (WindsLinked?32:0) |
+                   (advanced?8:0) | (panelWaterLinked?16:0) | (WindsLinked?32:0) |
                    (options.desktopSliced?64:0) | (options.contacts?128:0) | (options.airportLights?256:0) |
                    (options.upscaler<<9) | (options.denoise?1<<12:0) | (options.instruments || options.labelGlow?1<<13:0) |
                    (options.runwayLights?1<<14:0) | (options.runwayShadows?1<<15:0) | (options.aircraftPbr?1<<16:0) |
@@ -280,7 +361,10 @@ public sealed partial class SPGraphics : MonoBehaviour
             int rows=(aircraftFold?1<<14:0) | (airportFold?1<<15:0) | (worldFold?1<<16:0) | (contactFold?1<<17:0) |
                 (packs.HasDefault?1:0) | (packs.HasOverride?2:0) | (terrain.dxr.SurfaceFailed?4:0) |
                 (reconstruction && reconstruction.VrRetry?8:0) | (olderTides?16:0) |
-                (terrain.dxr.NearSurfaceFailed?8192:0);
+                (terrain.dxr.NearSurfaceFailed?8192:0) | (filmFold?1<<18:0) |
+                (options.flightLut?1<<19:0) | (options.flightGrain?1<<20:0) |
+                (options.flightBloom?1<<21:0) | (options.flightFlare?1<<22:0) |
+                (options.flightPalette==0?1<<23:0) | (options.unifiedPT?1<<24:0);
             if(pack==null)return rows;
             // A provider can replace its manifest without changing owner.
             return rows | (pack.useAircraft?32:0) | (pack.useEffects?64:0) | (pack.useAirport?128:0) |
@@ -291,6 +375,7 @@ public sealed partial class SPGraphics : MonoBehaviour
     internal void ResetOptions()
     {
         if(conflict)return;
+        beforePreset=null;
         options=Options.Defaults(ViewDistance.Separate,ViewDistance.Trial);
         advanced=false;
         Save();
@@ -298,6 +383,7 @@ public sealed partial class SPGraphics : MonoBehaviour
     internal void LoadOptions()
     {
         if(config==null || conflict)return;
+        beforePreset=null;
         saveAt=-1;
         preserveConfig=false;
         options=ViewDistance.Trial.Length!=0 ? Options.Defaults(true,ViewDistance.Trial) :
@@ -328,6 +414,7 @@ public sealed partial class SPGraphics : MonoBehaviour
         LoadOptions();
         scene=new StockScene();
         packs.Load(defaultPack,defaultPaving,defaultBasalt);
+        if(defaultStudio)studio=PhotoStudio.Read(defaultStudio.text);
         if(ViewDistance.Separate)Debug.Log("[SPGraphics] Standalone enabled="+options.enabled+" quality="+options.quality+" hardware="+options.hardware);
         if(!lighting || !lighting.isSupported)
         {
@@ -339,7 +426,11 @@ public sealed partial class SPGraphics : MonoBehaviour
         if(atmosphere && atmosphere.isSupported)air=new Material(atmosphere) { hideFlags=HideFlags.HideAndDontSave };
         terrain.dxr.Configure(rays,hit,sunRays,waterRays,reflectionRays);
         terrain.dxr.ConfigureSurfaces(surfaceRays,nearSurfaceRays,surfaceComposite);
+        terrain.dxr.unifiedRays=unifiedRays;
+        terrain.dxr.nearUnifiedRays=nearUnifiedRays;
+        terrain.dxr.pathFilter=lighting;
         terrain.dxr.materialRays=materialRays;
+        terrain.dxr.photo=photo;
         terrain.dxr.airfield=airport;
         Debug.Log("[ViewDistance] "+Version+" device="+SystemInfo.graphicsDeviceType+" hardware="+terrain.dxr.Available+
             " defaultPack="+packs.HasDefault+" surfaceReflections="+options.surfaceReflections);
@@ -354,6 +445,7 @@ public sealed partial class SPGraphics : MonoBehaviour
         var method=winds?.GetMethod("SuppliesAtmosphereV1");
         cloudAir=method==null ? null : Delegate.CreateDelegate(typeof(Func<Camera,bool>),method,false) as Func<Camera,bool>;
         olderWinds=winds!=null && cloudAir==null;
+        ConnectWeather(winds);
         resolved=true;
     }
 
@@ -447,7 +539,8 @@ public sealed partial class SPGraphics : MonoBehaviour
                 host.UpdateSites(cam,host.waterOrigin,sun);
                 host.waterSitesFrame=Time.frameCount;
             }
-            host.terrain.dxr.ReflectSurfaces=host.options.surfaceReflections;
+            host.terrain.dxr.unifiedRequested=host.options.unifiedPT && profile.LiveGI && profile.RayQuality>0;
+            host.terrain.dxr.ReflectSurfaces=host.options.surfaceReflections || host.terrain.dxr.unifiedRequested;
             host.terrain.Update(cam,packet[4].w,packet[4],sun,profile,surface,water);
             host.waterCamera=cam;
             host.waterFrame=Time.frameCount;
@@ -491,6 +584,7 @@ public sealed partial class SPGraphics : MonoBehaviour
     void LateUpdate()
     {
         if(saveAt>=0 && Time.realtimeSinceStartup>=saveAt)Save();
+        UpdatePhoto();
         bool level=GameUi.InLevel;
         if(!Ready || !level || GameUi.InDesigner || GameUi.HmdActive)
         {
@@ -528,14 +622,15 @@ public sealed partial class SPGraphics : MonoBehaviour
                 stock.RayQuality=options.indirect ? options.quality : 0;
                 stock.PreferDXR=options.hardware;
                 stock.WorldSun=WindsLinked || (Content!=null && options.aerial>0 && Content.Sky.aerial>0);
-                stock.LiveGI=options.live;
+                stock.LiveGI=options.live || options.unifiedPT;
                 stock.SecondBounce=options.second;
                 terrain.dxr.denoiser=options.denoise?baseLight:null;
                 terrain.dxr.temporal=options.temporal;
                 stock.MaterialGI=options.materials;
                 stock.RayBounce=options.bounce;
                 stock.RayOcclusion=options.occlusion;
-                terrain.dxr.ReflectSurfaces=options.surfaceReflections;
+                terrain.dxr.unifiedRequested=options.unifiedPT && options.indirect;
+                terrain.dxr.ReflectSurfaces=options.surfaceReflections || terrain.dxr.unifiedRequested;
                 if(olderTides)terrain.Release();
                 else terrain.Update(cam,sea,offset,currentSun,stock,baseLight,null);
             }
@@ -547,6 +642,8 @@ public sealed partial class SPGraphics : MonoBehaviour
                 if(waterSitesFrame!=Time.frameCount || !waterOrigin.Equals(offset))
                     UpdateSites(cam,offset,currentSun);
             }
+            terrain.dxr.UpdateGlass(this,cam,options.flightGlass && !olderTides &&
+                (WaterLinked?waterSettings.PreferDXR:options.hardware));
             bool contacts=!WaterLinked && !olderTides && options.contacts && (options.shade>0 || options.spill>0)
                 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
             bool rock=Content!=null && (options.groundDetail || options.cliffDetail) && basalt && FindCliff(cam);
@@ -561,6 +658,10 @@ public sealed partial class SPGraphics : MonoBehaviour
                 cockpit.Update(this,cam,options,currentSun);
                 effects.Update(this,cam,airframe.Root,options);
             }
+            waves.Update(WaterLinked?cam:null,terrain,lighting,lampRays);
+            panelWaterLinked=WaterLinked;
+            panelWaterCapture=panelWaterLinked && waves.Current(cam);
+            film.Update(cam,options.flightFilm,cinematic,flightSources,currentSun,terrain.dxr.reconstruction,nightPass);
         }
         catch(Exception e) { Fail(e); }
     }
@@ -799,6 +900,7 @@ public sealed partial class SPGraphics : MonoBehaviour
 
     void StopFrame()
     {
+        if(photo.Busy && !photo.Designer)photo.Cancel();
         // These are independent owners. One stale Unity object must not keep
         // the other command buffers, lights or material overrides attached.
         try { sites.Release(); } catch(Exception e) { cleanup.Failed("sites",e); }
@@ -812,11 +914,14 @@ public sealed partial class SPGraphics : MonoBehaviour
         terrain.dxr.SetFixtures(housings,0);
         cliff=null;
         findLand=0;
+        try { waves.Dispose(); } catch(Exception e) { cleanup.Failed("water lighting",e); }
         try { terrain.Release(); } catch(Exception e) { cleanup.Failed("terrain lighting",e); }
         try { DetachAir(); } catch(Exception e) { cleanup.Failed("atmosphere",e); }
+        try { film.Dispose(); } catch(Exception e) { cleanup.Failed("flight film",e); }
         try { DetachNight(); } catch(Exception e) { cleanup.Failed("night",e); }
         waterFrame=-1;
         waterSitesFrame=-1;
+        panelWaterLinked=panelWaterCapture=false;
         waterCamera=null;
         WindsLinked=false;
     }
@@ -835,6 +940,8 @@ public sealed partial class SPGraphics : MonoBehaviour
     }
     void OnDisable()
     {
+        if(photo.Busy)photo.Cancel();
+        designer.Reset(photo,true);
         StopFrame();
         if(saveAt>=0 && instance==this)Save();
     }
@@ -847,7 +954,7 @@ public sealed partial class SPGraphics : MonoBehaviour
     void Save()
     {
         saveAt=-1;
-        if(config==null || ViewDistance.Trial.Length!=0)return;
+        if(config==null || ViewDistance.Trial.Length!=0 || beforePreset!=null)return;
         try
         {
             SPGSettingsFile.Write(config,JsonUtility.ToJson(options,true),preserveConfig);
@@ -858,6 +965,68 @@ public sealed partial class SPGraphics : MonoBehaviour
 
     bool aircraftFold=true, worldFold, airportFold, contactFold;
 
+    bool PresetsAvailable
+    {
+        get
+        {
+            return !conflict && !GameUi.HmdActive && !panelWaterLinked && !olderTides &&
+                ViewDistance.Trial.Length==0 && !packs.HasOverride && packs.HasDefault &&
+                reconstruction && !reconstruction.external && baseLight;
+        }
+    }
+
+    bool CanUseRays
+    {
+        get{return SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Direct3D12 &&
+            SystemInfo.supportsRayTracing;}
+    }
+
+    bool TryPreset(int level)
+    {
+        if(!PresetsAvailable || (level==2 && !CanUseRays) || level<0 || level>2)return false;
+        if(beforePreset==null)
+        {
+            if(saveAt>=0)Save();
+            beforePreset=options;
+        }
+        options=beforePreset.Preset(level);
+        if(options.enabled)RetryLighting();
+        return true;
+    }
+
+    void EndPreset(bool keep)
+    {
+        if(beforePreset==null)return;
+        var original=beforePreset;
+        beforePreset=null;
+        saveAt=-1;
+        if(keep)Save();
+        else
+        {
+            options=original;
+            if(options.enabled)RetryLighting();
+        }
+    }
+
+    void DrawPresets(int page)
+    {
+        if(page==1 && PresetsAvailable)
+        {
+            Ui.Label("Try lighting with Native output");
+            GUILayout.BeginHorizontal();
+            if(Ui.Button("Core off"))TryPreset(0);
+            if(Ui.Button("Enhanced"))TryPreset(1);
+            if(CanUseRays && Ui.Button("Ray traced"))TryPreset(2);
+            GUILayout.EndHorizontal();
+        }
+        if(beforePreset==null)return;
+        Ui.Label("Temporary graphics settings. Keep to save changes.");
+        GUILayout.BeginHorizontal();
+        if(Ui.Button("Keep settings"))EndPreset(true);
+        if(Ui.Button("Restore previous"))EndPreset(false);
+        GUILayout.EndHorizontal();
+    }
+
     internal void DrawSettings(int page)
     {
         if(conflict)
@@ -865,6 +1034,8 @@ public sealed partial class SPGraphics : MonoBehaviour
             Ui.Label("Only one graphics package can run at a time.");
             return;
         }
+        DrawPresets(page);
+        if(page==5){ DrawPhoto();return; }
         bool change=false;
         if(page==3)
         {
@@ -908,11 +1079,11 @@ public sealed partial class SPGraphics : MonoBehaviour
                 if(options.upscaler!=0)change|=Ui.Choice("Preset",ref options.preset,SPGReconstruction.Presets);
                 Ui.Label("World output  /  "+reconstruction.Status);
                 if(reconstruction.Fallback!=null)Ui.Label(reconstruction.Fallback);
-                if(options.upscaler==3)Ui.Label("RR requires live DXR GI and the DX12 plugin.");
-                if(options.upscaler==4)Ui.Label("FSR 3.1 requires the DX12 plugin.");
+                if(options.upscaler==3)Ui.Label("RR needs live DXR GI and a separate RR bridge.");
+                if(options.upscaler==4)Ui.Label("FSR 3.1 needs DX12 and both plugin DLLs.");
             }
         }
-        if(options.upscaler==3 && !WaterLinked && (!options.hardware || !options.live || !options.indirect || !options.enabled))
+        if(options.upscaler==3 && !panelWaterLinked && (!options.hardware || !options.live || !options.indirect || !options.enabled))
             Ui.Label("Enable Core, hardware rays and Live GI under Lighting.");
         return change;
     }
@@ -941,7 +1112,7 @@ public sealed partial class SPGraphics : MonoBehaviour
             Ui.Label("Terrain lighting stopped. Check the log.");
             if(Ui.Button("Retry terrain lighting"))terrain.ResetFailure();
         }
-        if(WaterLinked || olderTides)Ui.Label("Water and lighting: WutheringTides");
+        if(panelWaterLinked || olderTides)Ui.Label("Water and lighting: WutheringTides");
         else
         {
             change|=Ui.Toggle(ref options.indirect,"Terrain and building lighting");
@@ -983,14 +1154,33 @@ public sealed partial class SPGraphics : MonoBehaviour
                 }
             }
         }
-        if(terrain.dxr.LiveActive || (!WaterLinked && options.hardware && options.indirect && options.live))
+        if(Ui.Fold(ref filmFold,"Flight post-processing"))
+        {
+            if(!FlightFilm.Desktop || GameUi.HmdActive)Ui.Label("Requires desktop DX11 or DX12.");
+            else
+            {
+                change|=options.DrawFilm(true);
+                if(film.failed)Ui.Label("Effects stopped. Turn all off to retry.");
+                else if(options.flightFilm.Active && !film.output)Ui.Label("Waiting for compatible flight cameras.");
+                else if((options.flightFilm.Bloom || options.flightFilm.Flare) && !film.supported)
+                    Ui.Label("Waiting for world and aircraft depth.");
+            }
+        }
+        change|=Ui.Toggle(ref options.unifiedPT,"Unified PT (Experimental)");
+        if(options.unifiedPT)
+        {
+            if(terrain.dxr.UnifiedActive)Ui.Label("Unified lighting active. Output settings are unchanged.");
+            else if(terrain.dxr.Active && !terrain.dxr.PathPayload)Ui.Label("Ray data check failed. Using regular lighting.");
+            else Ui.Label(panelWaterLinked?"Requires Ultra, DXR and Live GI in Tides.":"Requires terrain lighting and desktop DX12 hardware rays.");
+        }
+        if(!terrain.dxr.UnifiedActive && (terrain.dxr.LiveActive || (!panelWaterLinked && options.hardware && options.indirect && options.live)))
         {
             change|=Ui.Toggle(ref options.denoise,"Denoise live GI");
             if(options.denoise)change|=Ui.Toggle(ref options.temporal,"Accumulate GI across frames");
             if(reconstruction && !reconstruction.external && options.upscaler!=3)
                 change|=Ui.Toggle(ref options.guides,"Export DXR guides (experimental)");
         }
-        if(!WindsLinked && !WaterLinked && !olderTides && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) &&
+        if(!WindsLinked && !panelWaterLinked && !olderTides && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) &&
            Ui.Fold(ref contactFold,"Contact shadows and color bleed"))
         {
             change|=Ui.Toggle(ref options.contacts,"Contact lighting");
@@ -1014,9 +1204,9 @@ public sealed partial class SPGraphics : MonoBehaviour
             else if(!terrain.dxr.Available || !terrain.dxr.SurfaceReady)
                 Ui.Label("Requires DX12 with supported DXR.");
             else if(olderTides)Ui.Label("Requires an updated WutheringTides.");
-            else if(WaterLinked && (!waterSettings.PreferDXR || waterSettings.Quality!=3))
+            else if(panelWaterLinked && (!waterSettings.PreferDXR || waterSettings.Quality!=3))
                 Ui.Label("Select Ultra and DXR in Tides.");
-            else if(!WaterLinked && !options.hardware)Ui.Label("Enable hardware rays under Lighting.");
+            else if(!panelWaterLinked && !options.hardware)Ui.Label("Enable hardware rays under Lighting.");
             else if(terrain.dxr.SurfaceActive && terrain.dxr.NearSurfaceFailed)
                 Ui.Label("World reflections active.");
             else Ui.Label(terrain.dxr.SurfaceActive?"Opaque reflections active.":
@@ -1025,6 +1215,13 @@ public sealed partial class SPGraphics : MonoBehaviour
                 Ui.Label("Near-camera reflections stopped. Check the log.");
             if((terrain.dxr.SurfaceFailed || terrain.dxr.NearSurfaceFailed) && Ui.Button("Retry RT reflections"))
                 terrain.ResetFailure();
+        }
+        change|=Ui.Toggle(ref options.flightGlass,"Aircraft glass reflections and refraction");
+        if(options.flightGlass)
+        {
+            if(terrain.dxr.GlassFailed)Ui.Label("Glass stopped. Toggle it off and on to retry.");
+            else if(!terrain.dxr.CanTrace)Ui.Label("Requires a desktop DX12 flight with hardware rays.");
+            else Ui.Label("Tracked aircraft windows   "+terrain.dxr.GlassCount);
         }
         return change;
     }

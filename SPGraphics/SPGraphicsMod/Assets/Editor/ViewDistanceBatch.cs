@@ -1,4 +1,4 @@
-// Windows-only build for the standalone SPGraphics 1.0 mod.
+// Windows-only build for the standalone SPGraphics 1.2 mod.
 using System;
 using System.Collections;
 using System.IO;
@@ -42,6 +42,9 @@ public static class ViewDistanceBatch
         if(!scale.inputs || !scale.spatial)throw new Exception("Missing reconstruction shaders");
         host.lighting = AssetDatabase.LoadAssetAtPath<Shader>(assets + "Lighting.shader");
         host.atmosphere = AssetDatabase.LoadAssetAtPath<Shader>(assets + "Atmosphere.shader");
+        host.cinematic = AssetDatabase.LoadAssetAtPath<Shader>(assets + "Cinematic.shader");
+        host.flightSources=AssetDatabase.LoadAssetAtPath<Shader>(assets+"FlightSources.shader");
+        if(!host.cinematic || !host.flightSources)throw new Exception("Missing SPGraphics Cinematic shader");
         host.airfieldShader = AssetDatabase.LoadAssetAtPath<Shader>(assets + "Airfield/Airfield.shader");
         host.beaconShader = AssetDatabase.LoadAssetAtPath<Shader>(assets + "Airfield/Beacon.shader");
         host.aircraftPaint = AssetDatabase.LoadAssetAtPath<Shader>(assets+"Airfield/Paint.shader");
@@ -58,9 +61,10 @@ public static class ViewDistanceBatch
         if(Directory.Exists(pack))
         {
             host.defaultPack=AssetDatabase.LoadAssetAtPath<TextAsset>(pack+"Pack.json");
+            host.defaultStudio=AssetDatabase.LoadAssetAtPath<TextAsset>(pack+"Studio.json");
             host.defaultPaving=AssetDatabase.LoadAssetAtPath<Texture2D>(pack+"Apron.png");
             host.defaultBasalt=AssetDatabase.LoadAssetAtPath<Texture2D>(pack+"Basalt.png");
-            if(!host.defaultPack || !host.defaultPaving || !host.defaultBasalt)
+            if(!host.defaultPack || !host.defaultStudio || !host.defaultPaving || !host.defaultBasalt)
                 throw new Exception("Incomplete Vanilla Enhanced asset pack");
             if(!SPGContentPacks.Validate(host.defaultPack.text,host.defaultPaving,host.defaultBasalt,out var error))
                 throw new Exception("Invalid Vanilla Enhanced assets: "+error);
@@ -69,6 +73,15 @@ public static class ViewDistanceBatch
         host.surfaceRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"SurfaceReflections.raytrace");
         host.nearSurfaceRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"NearReflections.raytrace");
         host.surfaceComposite=AssetDatabase.LoadAssetAtPath<Shader>(assets+"SurfaceReflections.shader");
+        host.glassRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"Glass.raytrace");
+        host.nearGlassRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"NearGlass.raytrace");
+        host.glassPane=AssetDatabase.LoadAssetAtPath<Shader>(assets+"GlassPane.shader");
+        host.unifiedRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"Unified.raytrace");
+        host.nearUnifiedRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"NearUnified.raytrace");
+        if(!host.unifiedRays || !host.nearUnifiedRays || host.nearUnifiedRays==host.unifiedRays)
+            throw new Exception("Missing SPGraphics Unified PT shaders");
+        if(!host.glassRays || !host.nearGlassRays || host.nearGlassRays==host.glassRays || !host.glassPane)
+            throw new Exception("Missing SPGraphics glass shaders");
         if(!host.surfaceRays || !host.nearSurfaceRays || host.nearSurfaceRays==host.surfaceRays || !host.surfaceComposite)
             throw new Exception("Missing opaque reflection shaders");
         host.hit = AssetDatabase.LoadAssetAtPath<Shader>(assets + "TerrainHit.shader");
@@ -77,6 +90,8 @@ public static class ViewDistanceBatch
         host.reflectionRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"WaterReflections.raytrace");
         host.sunRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"WorldShadow.raytrace");
         host.materialRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"Reconstruction/Materials.raytrace");
+        host.photoRays=AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(assets+"PathPhoto.raytrace");
+        if(!host.photoRays)throw new Exception("Missing SPGraphics PathPhoto.raytrace in "+assets);
         if (!host.lighting || !host.atmosphere || !host.hit || !host.rays || !host.sunRays || !host.waterRays || !host.reflectionRays || !host.materialRays)
             throw new Exception("Missing SPGraphics lighting shaders. Check Lighting.shader, Atmosphere.shader, TerrainHit.shader, TerrainGI.raytrace, WaterGI.raytrace, WaterReflections.raytrace, WorldShadow.raytrace and Reconstruction/Materials.raytrace in " + assets);
 

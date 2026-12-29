@@ -1,8 +1,10 @@
-# SPGraphics 1.0 for SimplePlanes 1
+# SPGraphics 1.2 for SimplePlanes 1
 
-[Windows x64 release and installation](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0) · [Optional FSR bridge](Native/) · [SPLauncher 0.3](../SPLauncher/) · [Third-party notices](THIRD_PARTY.md)
+[Windows x64 release and installation](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.2) · [Optional FSR bridge](Native/) · [SPLauncher 0.4](../SPLauncher/) · [Third-party notices](THIRD_PARTY.md)
 
-This is the source for the standalone release, including Vanilla Enhanced. No other mod is required. The historical `ViewDistance` folder and class names are part of the project. The build registers **SPGraphics 1.0**. Disable the separate ViewDistance mod before playing.
+This is the source for the standalone release, including Vanilla Enhanced. No other mod is required. The historical `ViewDistance` folder and class names are part of the project. The build registers **SPGraphics 1.2**. Disable the separate ViewDistance mod before playing.
+
+The desktop mod includes flight post-processing, a designer preview and path-traced stills. The optional WutheringWinds 1.13 and WutheringTides 1.18 integrations add atmosphere and water to supported photos. Install each mod separately. No other project's sources or assemblies are required to compile SPGraphics.
 
 ## Build on Windows
 
@@ -34,9 +36,9 @@ Use a short checkout path, Unity **2022.3.9f1** with Windows build support, and 
 
 3. Look in `SPGraphics/SPGraphicsMod/Build` for `SPGraphics.spmod`, `SPGraphics.spmod-info` and `FidelityFX-FSR-NOTICES.txt`. Keep the notices with redistributed builds. The build leaves your game installation alone. Follow the release instructions to install the two mod files. ModTools writes a new build ID and timestamp on each run.
 
-## Build verification
+## Build checks
 
-A clean Windows build with Unity 2022.3.9f1 passed 40 editor checks, including the Vanilla Enhanced asset tests. The release build and the source build both reported shader warnings for the atmosphere shader's `sunlight` function and GLSL extension directives in AMD's `ffx_a.h`. Neither build reported a shader compilation error.
+`ViewDistanceBatch.BuildStandalone` checks for Linear colour space and ModTools, then runs `ViewDistanceTests.RunAll` before creating the mod. To run the checks alone, use `-executeMethod ViewDistanceTests.RunAll` with the same project. Look for `[ViewDistanceTests]` in the Unity log. These checks do not measure frame rates or verify GPU support in flight.
 
 ## Project map
 
@@ -44,9 +46,12 @@ A clean Windows build with Unity 2022.3.9f1 passed 40 editor checks, including t
 | --- | --- |
 | [Editor](SPGraphicsMod/Assets/Editor/) | Batch builder and editor checks |
 | [ViewDistance](SPGraphicsMod/Assets/ViewDistance/) | Entry point, distance controls, desktop UI and VR tablet |
-| [Graphics](SPGraphicsMod/Assets/ViewDistance/Graphics/) | Lighting, scene handling, DXR and surface reflections |
-| [Vanilla Enhanced](SPGraphicsMod/Assets/ViewDistance/Graphics/VanillaEnhanced/) | Stock-scene asset definitions and two original textures |
+| [Graphics](SPGraphicsMod/Assets/ViewDistance/Graphics/) | Lighting, scene handling, DXR, glass and surface reflections |
+| [Photography](SPGraphicsMod/Assets/ViewDistance/Graphics/PathPhoto.cs) | Still capture, accumulation and PNG output |
+| [Designer preview](SPGraphicsMod/Assets/ViewDistance/Graphics/DesignerPreview.cs) | Aircraft preview and studio lighting |
+| [Flight effects](SPGraphicsMod/Assets/ViewDistance/Graphics/FlightFilm.cs) | Bloom, lens flare, colour grading and grain |
+| [Vanilla Enhanced](SPGraphicsMod/Assets/ViewDistance/Graphics/VanillaEnhanced/) | Stock-scene and studio definitions and two original textures |
 | [Reconstruction](SPGraphicsMod/Assets/ViewDistance/Graphics/Reconstruction/) | Upscaling, FSR 1 shaders and the managed plug-in interface |
 | [Native](Native/) | Optional Windows x64 FSR 3.1 bridge |
 
-The base mod builds without AMD or NVIDIA SDK installations. FSR 1 and opaque RT reflections work without the native bridge. See the [release notes](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.0) for runtime requirements and the limits of the 1.0 upscaling options.
+The base mod builds without AMD or NVIDIA SDK installations. Native output, FSR 1 and opaque RT reflections work without the optional FSR 3.1 bridge. Unity handles DLSS Super Resolution on supported systems. The release excludes the Ray Reconstruction bridge. See the [release notes](https://github.com/Segrene/SP1-Segrds-Mod/releases/tag/spgraphics-v1.2) for runtime requirements and known limitations.

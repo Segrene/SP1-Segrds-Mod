@@ -35,6 +35,9 @@ public static partial class ViewDistanceTests
         Run("DxrSurfaceOrigin",TestDxrSurfaceOrigin);
         Run("DxrSeaVisibility",TestDxrSeaVisibility);
         Run("DxrLandMesh",TestDxrLandMesh);
+        Run("PhotoDisplay",TestPhotoDisplay);
+        Run("WavePacket",TestWavePacket);
+        Run("LightingPresets",TestLightingPresets);
 
         Run("FogDensityAndDistanceMath", TestFogDensityAndDistanceMath);
         Run("FogDensitySmallValueTransitions", TestFogDensitySmallValueTransitions);
@@ -461,6 +464,109 @@ public static partial class ViewDistanceTests
         try { Check(m.FindPass("NIGHT")==4,"night stage index"); }
         finally { UnityEngine.Object.DestroyImmediate(m); }
     }
+    static void TestLightingPresets()
+    {
+        var type=typeof(SPGraphics).GetNestedType("Options",BindingFlags.NonPublic);
+        var previous=Activator.CreateInstance(type,true);
+        Set(previous,"vrPreset",2);
+        Set(previous,"upscaler",4);
+        Set(previous,"aircraftPbr",false);
+        Set(previous,"live",false);
+        Set(previous,"materials",false);
+        string saved=JsonUtility.ToJson(previous);
+        for(int level=0;level<3;level++)
+        {
+            var next=Call(previous,"Preset",level);
+            Check(!ReferenceEquals(previous,next) && saved==JsonUtility.ToJson(previous),"unchanged preset source");
+            Check((bool)Read(next,"enabled")== (level!=0) && (bool)Read(next,"hardware")== (level==2) &&
+                (bool)Read(next,"surfaceReflections")== (level==2) && (int)Read(next,"upscaler")==0,"explicit rays only");
+            Check((int)Read(next,"vrPreset")==2 && !(bool)Read(next,"aircraftPbr"),"unrelated options preserved");
+            if(level==2)Check((bool)Read(next,"live") && (bool)Read(next,"materials"),"photo lighting");
+        }
+    }
+
+    static void TestWavePacket()
+    {
+        var type=typeof(SPGraphics).Assembly.GetType("WaveLighting",true);
+        var waves=Activator.CreateInstance(type,true);
+        var camera=new GameObject("Wave test eye").AddComponent<Camera>();
+        var direct=type.GetMethod("Direct",BindingFlags.Static|BindingFlags.NonPublic);
+        try
+        {
+            var packet=new Vector4[24];
+            camera.transform.position=new Vector3(0,5,0);
+            packet[0]=new Vector4(0,5,0,0);
+            packet[1]=new Vector4(1,.7f,1,0);
+            packet[2]=new Vector4(.6f,.8f,0,1);
+            packet[3]=new Vector4(1,1,1,.5f);
+            packet[6].w=.25f;
+            packet[8]=new Vector4(0,1,.25f,.3f);
+            packet[16]=new Vector4(.5f,.2f,12.56f,3);
+            Check((bool)Call(waves,"Submit",camera,packet),"valid wave packet");
+            CheckNear((float)direct.Invoke(null,new object[]{packet}),.35f,.00001f,"daylight transmission");
+            packet[16].y=3;
+            CheckNear(((Vector4[])Read(waves,"data"))[16].y,.2f,.00001f,"owned wave snapshot");
+            packet[2].w=0;
+            Check((float)direct.Invoke(null,new object[]{packet})==0,"no reflection from a high moon");
+            packet[2].w=1;
+            packet[6].w=0;
+            Check((float)direct.Invoke(null,new object[]{packet})==0,"no focus on flat water");
+            Check(!(bool)Call(waves,"Submit",camera,new Vector4[7]) && (int)Read(waves,"frame")==-1,
+                "legacy water data cannot revive a stale wave packet");
+            packet[8].x=1;
+            Check(!(bool)Call(waves,"Submit",camera,packet),"reject unnormalised wave axis");
+            packet[8].x=0;
+            packet[16].y=float.NaN;
+            Check(!(bool)Call(waves,"Submit",camera,packet),"reject nonfinite phase");
+            packet[16].y=0;
+            packet[0].x=10;
+            Check(!(bool)Call(waves,"Submit",camera,packet),"reject other camera");
+        }
+        finally
+        {
+            ((IDisposable)waves).Dispose();
+            UnityEngine.Object.DestroyImmediate(camera.gameObject);
+        }
+    }
+
+    static void TestPhotoDisplay()
+    {
+        var method=typeof(SPGraphics).Assembly.GetType("PathPhoto",true)
+            .GetMethod("Display",BindingFlags.NonPublic|BindingFlags.Static);
+        var display=(Func<Color,int,float,Color32>)Delegate.CreateDelegate(typeof(Func<Color,int,float,Color32>),method);
+        var reference=display(new Color(0f,.5f,10f,1f),1,1f);
+        Check(reference.r==0 && reference.g>120 && reference.g<255 && reference.b==255 && reference.a==255,"display curve");
+        Check(display(new Color(0f,8,160,16),16,1).Equals(reference),"sum before display");
+        Check(display(new Color(0f,2,40,8),8,2).Equals(reference),"linear exposure");
+        Action<Color,int,float> invalid=(c,n,gain)=>{
+            try{display(c,n,gain);}
+            catch(System.IO.InvalidDataException){return;}
+            throw new Exception("Accepted invalid photo");
+        };
+        invalid(Color.clear,0,1);
+        invalid(Color.white,8,1);
+        invalid(Color.white,1,float.NaN);
+        invalid(new Color(0,float.PositiveInfinity,0),1,1);
+        invalid(new Color(-1,1,1),1,1);
+        invalid(new Color(0,0,float.NaN),1,1);
+        var fits=(Func<int,float,int,bool>)Delegate.CreateDelegate(typeof(Func<int,float,int,bool>),
+            method.DeclaringType.GetMethod("Fits",BindingFlags.NonPublic|BindingFlags.Static));
+        Check(fits(1280,16f/9f,16) && fits(960,16f/9f,32) && fits(640,16f/9f,64),"supported photo sizes");
+        Check(fits(1280,16f/9f,64) && fits(1920,16f/9f,256) && fits(3840,16f/9f,256),"accumulated sizes");
+        Check(!fits(3840,4f/3f,64) && !fits(640,float.NaN,16) && !fits(640,.1f,16) &&
+            !fits(640,16f/9f,15) && !fits(1920,16f/9f,512) && !fits(4096,2,16),"bounded photo dispatch");
+        var film=AssetDatabase.LoadAssetAtPath<Shader>("Assets/ViewDistance/Graphics/Cinematic.shader");
+        var source=AssetDatabase.LoadAssetAtPath<Shader>("Assets/ViewDistance/Graphics/FlightSources.shader");
+        Check(film && !ShaderUtil.ShaderHasError(film) && film.passCount==4 &&
+            source && !ShaderUtil.ShaderHasError(source) && source.passCount==2,"flight and photo display passes");
+        var area=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/ViewDistance/Graphics/VanillaEnhanced/Studio.json");
+        if(area)
+        {
+            var parse=typeof(SPGraphics).Assembly.GetType("PhotoStudio",true).GetMethod("Read");
+            Check(parse.Invoke(null,new object[]{area.text})!=null,"embedded studio");
+        }
+    }
+
     static void TestDxrLandMesh()
     {
         var method=typeof(SPGraphics).Assembly.GetType("DxrTerrain")
@@ -760,6 +866,20 @@ public static partial class ViewDistanceTests
     static void TestReconstruction()
     {
         const string path="Assets/ViewDistance/Graphics/Reconstruction/";
+        var caps=(Func<uint,ulong,int,int>)Delegate.CreateDelegate(typeof(Func<uint,ulong,int,int>),
+            typeof(SPGReconstruction).Assembly.GetType("TemporalBridge").GetMethod("DecodeRoutes",BindingFlags.Static|BindingFlags.NonPublic));
+        Check(caps(0,0xA13FD98C4FF5F69DUL,-1)==1 && caps(0,0,0)==1 &&
+            caps(0,0,-1)==7 && caps(0,0,1)==15,"legacy routes");
+        Check(caps(0x10001,0,0)==1 && caps(0x1000f,0,1)==15 && caps(0x1000f,0,0)==7 &&
+            caps(0x10009,0,1)==1 && caps(0x10000,0,1)==0 && caps(0x2000f,0,1)==0,"bridge capability version and eye isolation");
+        var collect=(Func<bool,bool,uint,uint,bool,long>)Delegate.CreateDelegate(typeof(Func<bool,bool,uint,uint,bool,long>),
+            typeof(SPGReconstruction).Assembly.GetType("TemporalBridge").GetMethod("CollectionKey",BindingFlags.Static|BindingFlags.NonPublic));
+        Check(collect(false,true,1,0,false)==-1 && collect(false,false,1,0,true)==-1 &&
+            collect(false,false,1,0,false)==0,"Legacy collection always follows the queued release");
+        Check(collect(true,true,2,2,false)==long.MinValue+2 && collect(true,false,2,1,false)==long.MinValue+2 &&
+            collect(true,false,2,2,false)==0,"Idle collection requires an acknowledgement for the latest release");
+        Check(collect(true,true,uint.MaxValue,0,false)==long.MinValue+uint.MaxValue &&
+            collect(true,true,0,uint.MaxValue,false)==long.MinValue,"Idle collection cannot alias a draw, release or legacy poll");
         var size=(Func<int,int,int>)Delegate.CreateDelegate(typeof(Func<int,int,int>),
             typeof(SPGReconstruction).Assembly.GetType("StereoWorld").GetMethod("WorldSize",BindingFlags.Static|BindingFlags.NonPublic));
         Check(size(2496,0)==2496 && size(2688,0)==2688 && size(2496,2)==1872 &&
@@ -786,12 +906,27 @@ public static partial class ViewDistanceTests
         Check(resolve(3,true,true,true,true)==3 && resolve(3,true,true,false,true)==1 &&
             resolve(3,false,true,false,false)==2 && resolve(4,true,true,false,true)==4 &&
             resolve(4,true,true,true,false)==2 && resolve(4,true,false,true,false)==0,"temporal fallback");
-        foreach(string rayFile in new[]{"TerrainGI.raytrace","WaterGI.raytrace","WaterReflections.raytrace","WorldShadow.raytrace","Reconstruction/Materials.raytrace"})
+        foreach(string rayFile in new[]{"TerrainGI.raytrace","WaterGI.raytrace","WaterReflections.raytrace","WorldShadow.raytrace","Reconstruction/Materials.raytrace","PathPhoto.raytrace","Glass.raytrace","NearGlass.raytrace","Unified.raytrace","NearUnified.raytrace"})
         {
             var file="Assets/ViewDistance/Graphics/"+rayFile;
             int slots=0;
-            foreach(var line in System.IO.File.ReadAllLines(file))
-                if(line.TrimStart().StartsWith("RWTexture2D<"))slots+=line.Split(',').Length;
+            var outputs=file;
+            if(rayFile.EndsWith("Glass.raytrace"))
+            {
+                Check(System.IO.File.ReadAllText(file).Contains("#include \"GlassTrace.hlsl\""),"shared glass outputs");
+                outputs="Assets/ViewDistance/Graphics/GlassTrace.hlsl";
+            }
+            if(rayFile.EndsWith("Unified.raytrace"))
+            {
+                Check(System.IO.File.ReadAllText(file).Contains("#include \"UnifiedTrace.hlsl\""),"unified lighting");
+                outputs="Assets/ViewDistance/Graphics/UnifiedTrace.hlsl";
+                Check(System.IO.File.ReadAllText(outputs).Contains("#include \"SurfaceTrace.hlsl\""),"path outputs");
+                foreach(var line in System.IO.File.ReadAllLines("Assets/ViewDistance/Graphics/SurfaceTrace.hlsl"))
+                    if(line.TrimStart().StartsWith("RWTexture2D<"))slots+=line.Split(',').Length;
+            }
+            foreach(var line in System.IO.File.ReadAllLines(outputs))
+                if(line.TrimStart().StartsWith("RWTexture2D<") || line.TrimStart().StartsWith("RWStructuredBuffer<"))
+                    slots+=line.Split(',').Length;
             Check(slots>0 && slots<=8 && AssetDatabase.LoadAssetAtPath<UnityEngine.Experimental.Rendering.RayTracingShader>(file),
                 rayFile+" ray tracing UAV budget");
         }
@@ -838,7 +973,7 @@ public static partial class ViewDistanceTests
         Check(AssetDatabase.LoadAssetAtPath<Shader>(path+"Airfield/Contact.shader")!=null, "grounded wheel shader");
         var cabin=AssetDatabase.LoadAssetAtPath<Shader>(path+"Airfield/Cockpit.shader");
         foreach(string n in new[]{"Airfield/Structure","Airfield/Paint","Airfield/Beacon","Airfield/Airfield",
-                                    "Airfield/Contact","TerrainHit","Atmosphere","SurfaceReflections"})
+                                    "Airfield/Contact","TerrainHit","Atmosphere","SurfaceReflections","GlassPane"})
         {
             var surface=AssetDatabase.LoadAssetAtPath<Shader>(path+n+".shader");
             Check(surface && !ShaderUtil.ShaderHasError(surface),"surface shader "+n);
@@ -997,6 +1132,30 @@ public static partial class ViewDistanceTests
         {
             string file=Path.Combine(dir,"graphics.json");
             const string damage="{\"enabled\":false,";
+            // Keep the schema compatible with the standalone player's mod
+            // serializer. A round-trip of two equally incomplete JSON strings
+            // does not prove that the actual controls survived.
+            write(file,"{\"photoLut\":true,\"photoPalette\":9,\"photoMix\":101,\"photoNoise\":-3,"+
+                "\"flightFlare\":true,\"flightGlow\":42,\"flightGhosts\":67,\"vrPreset\":0}",false);
+            var values=new object[]{file,null,false};
+            object first=load.Invoke(null,values);
+            var still=first.GetType().GetProperty("photoFilm",Flags);
+            var live=first.GetType().GetProperty("flightFilm",Flags);
+            var a=still.GetValue(first,null);
+            var b=live.GetValue(first,null);
+            Check(!(bool)values[2] && (bool)Read(a,"lut") && (int)Read(a,"palette")==2 &&
+                (float)Read(a,"mix")==100 && (float)Read(a,"noise")==0 && (float)Read(a,"glow")==28 &&
+                !(bool)Read(a,"flare") && (bool)Read(b,"flare") && !(bool)Read(b,"lut") &&
+                (float)Read(b,"ghosts")==67 && (float)Read(b,"glow")==42,"Film defaults and bounds");
+            Set(a,"noise",17f);Set(b,"noise",38f);
+            still.SetValue(first,a,null);live.SetValue(first,b,null);
+            var text=JsonUtility.ToJson(first,true);
+            Check(text.Contains("\"photoNoise\"") && text.Contains("\"flightNoise\""),"Flat film fields");
+            write(file,text,false);
+            object second=load.Invoke(null,values);
+            Check(!(bool)values[2] && JsonUtility.ToJson(still.GetValue(second,null))==JsonUtility.ToJson(a) &&
+                JsonUtility.ToJson(live.GetValue(second,null))==JsonUtility.ToJson(b) && (int)Read(second,"vrPreset")==0,
+                "Film settings round trip");
             write(file,damage,false);
             foreach(var legacy in new[]{null,Path.Combine(dir,"legacy.json")})
             {
@@ -1389,6 +1548,21 @@ public static partial class ViewDistanceTests
         Check(!valid(true,true,true,false,false) && !valid(true,true,true,true,false) &&
               !valid(true,false,true,true,false) && !valid(true,true,true,false,true),
               "Failed or disabled live GI must invalidate the score");
+
+        var photo=(Func<LightingProfile,bool>)Delegate.CreateDelegate(typeof(Func<LightingProfile,bool>),
+            typeof(SPGraphics).GetMethod("WaterPhotoReady",BindingFlags.Static|BindingFlags.NonPublic));
+        var tides=new LightingProfile {Quality=LightingProfile.QualityUltra,RayQuality=1};
+        Check(photo(tides),"Linked photos use Tides lighting even if the stock DXR switch was off");
+        tides.MaterialGI=false;
+        Check(!photo(tides),"Linked photos need material GI");
+        tides.MaterialGI=true; tides.LiveGI=false;
+        Check(!photo(tides),"Linked photos need live GI");
+        tides.LiveGI=true; tides.PreferDXR=false;
+        Check(!photo(tides),"Linked photos need DXR");
+        tides.PreferDXR=true; tides.RayQuality=0;
+        Check(!photo(tides),"Reflection-only lighting cannot feed a photo");
+        tides.RayQuality=1; tides.Quality=LightingProfile.QualityHigh;
+        Check(!photo(tides),"Linked photos require Ultra");
     }
 
     static void TestDistanceOwnership()
@@ -1464,7 +1638,7 @@ public static partial class ViewDistanceTests
             Check((bool)Read(o,"runwayShadows") && (bool)Read(o,"instruments") && (bool)Read(o,"cockpitGlass") &&
                 (bool)Read(o,"labelGlow") && (float)Read(o,"cabinPower")==100f,"missing 2.4 keys receive defaults");
             foreach(string opt in new[]{"naval","groundDetail","burnerLight","blastLight","panelShield"})
-                Check((bool)Read(o,opt),"missing graphics option "+opt);
+                Check((bool)Read(o,opt),"missing 2.5 option "+opt);
             Check((float)Read(o,"nightDepth")==100f,"legacy night default");
             Check((bool)Read(o,"denoise") && (bool)Read(o,"temporal"),"legacy live GI filter default");
             Check((int)Read(o,"upscaler")==0 && !(bool)Read(o,"guides"),"legacy native rendering");

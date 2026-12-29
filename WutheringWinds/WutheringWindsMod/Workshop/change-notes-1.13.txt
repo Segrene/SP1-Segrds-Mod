@@ -1,0 +1,5 @@
+WutheringWinds 1.13
+
+Open F8 in flight to change weather presets and cloud quality. Try Ultra for cloud scattering, sun shafts and rainbows in sunlit showers.
+
+SPGraphics can now light rain and mist. Version 1.2 adds mist shadows and cloud capture for photos on compatible desktop DX12/DXR systems. Wind, rain, lightning and Ultra clouds still work independently.

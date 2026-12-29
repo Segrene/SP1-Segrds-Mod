@@ -64,6 +64,7 @@ public class WutheringWindsConfig
     public bool StormTower;
     public int TowerCount = 1;
     public bool DistantClouds = true;
+    public float CloudRangeKm = 32f;
     public int CloudCellCount = 14;            // 4..24
     public float CloudBaseAltM = 450f;         // 150..4000 m
     public float CloudTopAltM = 8200f;         // 600..10000 m
@@ -81,7 +82,18 @@ public class WutheringWindsConfig
     public bool CanopyRain = true;
     public bool RefractDrops = true;
     public int CloudQuality = 1;
-    public static readonly string[] CloudModes = { "Classic", "GPU", "GPU High" };
+    public bool ScaleClouds = true;
+    public bool AsyncClouds = true;
+    public bool MultiScatter = true;
+    public bool LightMist = true;
+    public bool MistShadows = true;
+    public bool Rainbows = true;
+    public bool RegionalWeather;
+    public float Aerial = 100f;
+    public const int Ultra = 3;
+    public static readonly string[] CloudModes = { "Classic", "GPU", "GPU High", "Ultra" };
+    public float CloudShadowStrength = 55f;
+    public float SunShaftStrength = 65f;
 
     // Lightning (Skies Unknown)
     public bool LightningEnabled = true;
@@ -442,7 +454,11 @@ public class WutheringWindsConfig
         BuffetTorque = Mathf.Clamp(BuffetTorque, 0f, 200f);
         CloudTurbulenceMult = Mathf.Clamp(CloudTurbulenceMult, 1f, 4f);
 
-        CloudQuality = Mathf.Clamp(CloudQuality, 0, 2);
+        CloudQuality = Mathf.Clamp(CloudQuality, 0, Ultra);
+        CloudShadowStrength = Mathf.Clamp(CloudShadowStrength, 0f, 100f);
+        SunShaftStrength = Mathf.Clamp(SunShaftStrength, 0f, 100f);
+        Aerial = Mathf.Clamp(Aerial, 0f, 150f);
+        CloudRangeKm = Mathf.Clamp(CloudRangeKm, 16f, 40f);
         CloudCellCount = Mathf.Clamp(CloudCellCount, 4, 24);
         CloudBaseAltM = Mathf.Clamp(CloudBaseAltM, 150f, 4000f);
         CloudTopAltM = Mathf.Clamp(CloudTopAltM, Mathf.Max(600f, CloudBaseAltM + 400f), 10000f);
@@ -506,11 +522,22 @@ public class WutheringWindsConfig
         sb.AppendLine();
 
         sb.AppendLine("# 3D storm clouds, sky, and rain");
-        Cfg.Line(sb, "cloud_quality", CloudQuality.ToString(CultureInfo.InvariantCulture), "0 classic particles, 1 GPU volume, 2 GPU high");
+        Cfg.Line(sb, "async_clouds", Cfg.Bs(AsyncClouds), "DX12 Ultra, run sunlight and reflected clouds on the async compute queue");
+        Cfg.Line(sb, "multiple_scattering", Cfg.Bs(MultiScatter), "Ultra, approximate four scattering orders in clouds and their reflection");
+        Cfg.Line(sb, "spg_mist_shadows", Cfg.Bs(MistShadows), "Trace local light occlusion in mist with SPGraphics 1.2 and DXR");
+        Cfg.Line(sb, "spg_light_mist", Cfg.Bs(LightMist), "Desktop Ultra, scatter SPGraphics lights in rain and mist");
+        Cfg.Line(sb, "rainbows", Cfg.Bs(Rainbows), "Ultra, sunlit rain and its reflection, with optional terrain shading");
+        Cfg.Line(sb, "regional_weather", Cfg.Bs(RegionalWeather), "Ultra, experimental local skies over WorldWonders coasts (visual only)");
+        Cfg.Line(sb, "aerial_perspective", Cfg.Fs(Aerial), "0-150 %, Ultra Rayleigh and aerosol haze in front of terrain and clouds");
+        Cfg.Line(sb, "scale_clouds", Cfg.Bs(ScaleClouds), "scale the Ultra volume with SPUpscale input resolution");
+        Cfg.Line(sb, "cloud_quality", CloudQuality.ToString(CultureInfo.InvariantCulture), "0 classic particles, 1 GPU volume, 2 GPU high, 3 Ultra (VR requires compute shaders)");
+        Cfg.Line(sb, "cloud_shadows", Cfg.Fs(CloudShadowStrength), "0-100 %, Ultra cloud shadows on opaque surfaces");
+        Cfg.Line(sb, "sun_shafts", Cfg.Fs(SunShaftStrength), "0-100 %, Ultra volumetric sunlight through clouds");
         Cfg.Line(sb, "refract_drops", Cfg.Bs(RefractDrops), "refract the outside view through moving cockpit droplets");
         Cfg.Line(sb, "clouds_3d", Cfg.Bs(Clouds3DEnabled), "true/false, volumetric-style fly-through thunderhead cells");
         Cfg.Line(sb, "storm_tower", Cfg.Bs(StormTower), "moving six-cell thunderstorms from sea level to 12.8 km");
         Cfg.Line(sb, "tower_count", TowerCount.ToString(CultureInfo.InvariantCulture), "1-3 giant thunderstorms");
+        Cfg.Line(sb, "cloud_range_km", Cfg.Fs(CloudRangeKm), "GPU cloud draw range (16-40 km), limited by camera far clip");
         Cfg.Line(sb, "distant_clouds", Cfg.Bs(DistantClouds), "draw low-detail clouds beyond the local weather field");
         Cfg.Line(sb, "cloud_cells", CloudCellCount.ToString(CultureInfo.InvariantCulture), "4-24, active 3D storm cloud cells around aircraft");
         Cfg.Line(sb, "cloud_base_alt_m", Cfg.Fs(CloudBaseAltM), "150-4000 m, thunderhead cloud base altitude");
@@ -617,10 +644,21 @@ public class WutheringWindsConfig
                     case "buffet_torque": c.BuffetTorque = ReadFinite(val); break;
                     case "cloud_turbulence_mult": c.CloudTurbulenceMult = ReadFinite(val); break;
 
+                    case "async_clouds": c.AsyncClouds = Cfg.B(val); break;
+                    case "multiple_scattering": c.MultiScatter = Cfg.B(val); break;
+                    case "spg_mist_shadows": c.MistShadows = Cfg.B(val); break;
+                    case "spg_light_mist": c.LightMist = Cfg.B(val); break;
+                    case "rainbows": c.Rainbows = Cfg.B(val); break;
+                    case "regional_weather": c.RegionalWeather = Cfg.B(val); break;
+                    case "aerial_perspective": c.Aerial = ReadFinite(val); break;
+                    case "scale_clouds": c.ScaleClouds = Cfg.B(val); break;
                     case "cloud_quality": c.CloudQuality = Mathf.RoundToInt(ReadFinite(val)); break;
+                    case "cloud_shadows": c.CloudShadowStrength = ReadFinite(val); break;
+                    case "sun_shafts": c.SunShaftStrength = ReadFinite(val); break;
                     case "refract_drops": c.RefractDrops = Cfg.B(val); break;
                     case "clouds_3d": c.Clouds3DEnabled = Cfg.B(val); break;
                     case "tower_count": c.TowerCount = Mathf.RoundToInt(ReadFinite(val)); countSpecified = true; break;
+                    case "cloud_range_km": c.CloudRangeKm = ReadFinite(val); break;
                     case "distant_clouds": c.DistantClouds = Cfg.B(val); break;
                     case "storm_tower": c.StormTower = Cfg.B(val); towerSpecified = true; break;
                     case "cloud_cells": c.CloudCellCount = Mathf.RoundToInt(ReadFinite(val)); break;

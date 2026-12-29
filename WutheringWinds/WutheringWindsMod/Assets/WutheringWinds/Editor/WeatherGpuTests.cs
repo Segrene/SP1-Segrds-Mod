@@ -151,6 +151,64 @@ public static class WeatherGpuTests
         Check(core < reference * 0.65f && flash > core * 1.5f, "dark interior and emissive lightning");
     }
 
+    static void ProbeHorizon(Camera cam, WeatherRenderer gpu, Light sun)
+    {
+        var cfg = WutheringWindsConfig.CreateDefault();
+        cfg.ApplyPreset(WutheringWindsConfig.PresetClear);
+        cfg.Clouds3DEnabled = true;
+        cfg.CloudQuality = WutheringWindsConfig.Ultra;
+        cfg.CloudDeckEnabled = cfg.StormTower = false;
+        cfg.CloudRangeKm = 32;
+        cfg.CloudCellCount = 6;
+        cfg.CloudRadiusM = 800;
+        cfg.CloudShadowStrength = cfg.SunShaftStrength = cfg.SeaFog = 0;
+        var field = new StormCellField();
+        var predicted = StormCellField.Tile(3,-8,StormCellField.TileSize(cfg.CloudCellCount),cfg);
+        Vector3 eye = predicted.AbsCenter - Vector3.forward*22000;
+        cam.transform.SetPositionAndRotation(eye,Quaternion.identity);
+        field.SyncAndStep(eye,Vector3.forward*470,Vector3.zero,0,cfg);
+        // Isolate the precomputed horizon from every simulated cell.
+        for (int i=0;i<field.Cells.Length;i++) field.Cells[i].Visibility = 0;
+        Color32[] Shot(string name)
+        {
+            gpu.Sync(cam,cfg,field,Vector3.zero,sun,0,false,0,Vector3.zero,0);
+            return Capture(cam,"Horizon"+name);
+        }
+        cfg.DistantClouds = false;
+        var clear = Shot("Off");
+        cfg.DistantClouds = true;
+        var far = Shot("On");
+        Check(Changed(clear,far)>4000,"sparse daytime horizon renders beyond local cells");
+        var origin = new Vector3(21000,50,-19000);
+        cam.transform.position -= origin;
+        gpu.Sync(cam,cfg,field,origin,sun,0,false,0,Vector3.zero,0);
+        Check(Changed(far,Capture(cam,"HorizonShift"))<300,"sparse horizon survives origin rebase");
+        cam.transform.position = eye;
+        cfg.CloudRangeKm = 16;
+        Check(Changed(far,Shot("Short"))>200,"cloud range adjusts far population");
+        cfg.CloudCellCount = 24;
+        cfg.CloudRangeKm = 40;
+        cfg.CloudRadiusM = 2200;
+        var horizon = new CloudHorizon();
+        var material = new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/WutheringWinds/Weather.shader"));
+        try
+        {
+            for(int i=0;i<6;i++)
+            {
+                var pos = eye + Vector3.right*(i*15000);
+                horizon.Sync(material,field,cfg,pos,50000);
+                horizon.Sync(material,field,cfg,pos+Vector3.forward*200,50000);
+                Check(horizon.MaxSector < CloudHorizon.Capacity && horizon.Candidates>900 &&
+                    horizon.Rebuilds == i+1, "dense sector capacity and cached movement " + i);
+            }
+        }
+        finally
+        {
+            horizon.Dispose();
+            UnityEngine.Object.DestroyImmediate(material);
+        }
+    }
+
     static void ProbeStormSky(Camera cam, WeatherRenderer gpu, Light sun)
     {
         var cfg = WutheringWindsConfig.CreateDefault();
@@ -294,6 +352,334 @@ public static class WeatherGpuTests
         }
     }
 
+    static Color[] ReadField(RenderTexture target)
+    {
+        var previous=RenderTexture.active;
+        var tex=new Texture2D(target.width,target.height,TextureFormat.RGBAFloat,false,true);
+        try
+        {
+            RenderTexture.active=target;
+            tex.ReadPixels(new Rect(0,0,target.width,target.height),0,0);
+            return tex.GetPixels();
+        }
+        finally
+        {
+            RenderTexture.active=previous;
+            UnityEngine.Object.DestroyImmediate(tex);
+        }
+    }
+
+    static void CompareField(Color[] a, Color[] b, string label)
+    {
+        double delta=0, energy=0;
+        int outliers=0;
+        for (int i=0;i<a.Length;i++)
+        {
+            float error=0;
+            for(int j=0;j<4;j++)
+            {
+                float d=Mathf.Abs(a[i][j]-b[i][j])/Mathf.Max(1,Mathf.Abs(a[i][j]));
+                error=Mathf.Max(d,error);
+                delta+=d;
+            }
+            energy+=a[i].r+a[i].a;
+            if (error>0.01f) outliers++;
+        }
+        delta/=a.Length*4;
+        Debug.Log("[WW GPU] "+label+" delta="+delta+" outliers="+outliers+" energy="+energy);
+        Check(energy>1 && delta<0.0005 && outliers<a.Length/1000,label+" matches raster");
+    }
+
+    static void ProbeUltra(Camera cam, WeatherRenderer gpu, Light sun)
+    {
+        var cfg = WutheringWindsConfig.CreateDefault();
+        cfg.ApplyPreset(WutheringWindsConfig.PresetShowers);
+        cfg.CloudQuality = WutheringWindsConfig.Ultra;
+        cfg.Clouds3DEnabled = true;
+        cfg.CloudDeckEnabled = cfg.DistantClouds = cfg.StormTower = false;
+        cfg.SeaFog = cfg.SunShaftStrength = cfg.CloudShadowStrength = 0;
+        var field = new StormCellField();
+        field.SyncAndStep(Vector3.zero, Vector3.forward * 150, Vector3.zero, 0, cfg);
+        for (int i=0; i<field.Cells.Length; i++) field.Cells[i].Visibility = 0;
+        field.Cells[0] = new StormCell { AbsCenter = new Vector3(0,1600,1600), BaseAlt = 1200,
+            TopAlt = 2000, Radius = 480, Visibility = 1, Seed = 54 };
+        Vector3 offset = Vector3.zero;
+        var oldSun = sun.transform.rotation;
+        sun.transform.rotation = Quaternion.Euler(45,180,0);
+        var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        ground.transform.localScale = new Vector3(5000,2,5000);
+        // Built-in camera depth needs a ShadowCaster pass on the receiver.
+        var mat = new Material(Shader.Find("Standard")) { color = Color.gray };
+        ground.GetComponent<Renderer>().sharedMaterial = mat;
+        Color32[] Shot(string name)
+        {
+            gpu.Sync(cam,cfg,field,offset,sun,0,false,0,Vector3.zero,0);
+            return Capture(cam,"Ultra" + name);
+        }
+        try
+        {
+            cam.transform.SetPositionAndRotation(new Vector3(0,800,0),Quaternion.Euler(90,0,0));
+            var unlit = Shot("NoShadow");
+            cfg.Aerial=0;
+            var near=Shot("AirNearOff");
+            cfg.Aerial=150;
+            var nearAir=Shot("AirNearOn");
+            cam.transform.position=new Vector3(0,6800,0);
+            cfg.Clouds3DEnabled=false;
+            var distantAir=Shot("AirFarOn");
+            cfg.Aerial=0;
+            var vacuum=Shot("AirFarOff");
+            Check(Changed(distantAir,vacuum)>50000 && Changed(distantAir,vacuum)>Changed(nearAir,near),
+                "aerial perspective grows with path length in cloud-free air");
+            cam.transform.position=new Vector3(0,800,0);
+            cfg.Clouds3DEnabled=true;
+            cfg.Aerial=100;
+            Shot("AirReturn");
+            Check(gpu.UltraSupported && gpu.VolumeSize == new Vector2Int(Width,Height), "Ultra uses full small target");
+            // The mirrored cloud elevation rises as the virtual eye descends.
+            float Elevation()
+            {
+                cam.Render();
+                Check(gpu.CloudMirror && gpu.CloudMirror.IsCreated(), "reflected sky allocated on demand");
+                var save = RenderTexture.active;
+                RenderTexture.active = gpu.CloudMirror;
+                var tex = new Texture2D(1024,256,TextureFormat.RGBA32,false);
+                tex.ReadPixels(new Rect(0,0,1024,256),0,0);
+                tex.Apply();
+                float sum = 0, weight = 0;
+                File.WriteAllBytes("Build/Mirror"+cam.transform.position.y+".png",tex.EncodeToPNG());
+                var pixels = tex.GetPixels32();
+                for (int i=0;i<pixels.Length;i++)
+                {
+                    weight += pixels[i].r;
+                    sum += (i/1024) * pixels[i].r;
+                }
+                RenderTexture.active = save;
+                UnityEngine.Object.DestroyImmediate(tex);
+                return sum / Mathf.Max(1,weight) / 256;
+            }
+            try
+            {
+                Shader.SetGlobalFloat("_WTMirrorRequest",1);
+                float low = Elevation();
+                cam.transform.position += Vector3.up * 1600;
+                gpu.Sync(cam,cfg,field,offset,sun,0,false,0,Vector3.zero,0);
+                float highAngle = Elevation();
+                Debug.Log("[WW GPU] Mirrored cloud elevation " + low + " to " + highAngle);
+                Check(low > 0.7f && highAngle > low+0.04f && Shader.GetGlobalFloat("_WWMirrorActive")==0,
+                    "offscreen mirror uses reflected altitude and cleans up");
+            }
+            finally
+            {
+                cam.transform.position = new Vector3(0,800,0);
+                Shader.SetGlobalFloat("_WTMirrorRequest",0);
+            }
+            cfg.CloudShadowStrength = 80;
+            var shadow = Shot("Shadow");
+            Check(!gpu.CloudMirror,"mirror released when the ocean stops requesting it");
+            Check(Shader.GetGlobalVector("_WWSeaLight") == Vector4.zero, "no sea-light state escapes the camera");
+            Debug.Log("[WW GPU] Ground before=" + Brightness(unlit) + " after=" + Brightness(shadow)
+                + " changed=" + Changed(unlit,shadow));
+            Check(Brightness(shadow) < Brightness(unlit)-3 && Changed(unlit,shadow) > 25000,
+                "offscreen cloud casts on opaque ground");
+            offset = new Vector3(2600,110,7200);
+            cam.transform.position -= offset;
+            ground.transform.position -= offset;
+            Check(Changed(shadow,Shot("Rebased")) < 100, "projected light survives floating origin shift");
+            cam.transform.position += offset;
+            ground.transform.position += offset;
+            offset = Vector3.zero;
+            field.Cells[0].AbsCenter.x += 850;
+            Check(Changed(shadow,Shot("Advection")) > 25000, "shadow follows a moving cell");
+            field.Cells[0].AbsCenter.x -= 850;
+            sun.enabled = false;
+            var night = Shot("NoSun");
+            cfg.CloudShadowStrength = 0;
+            Check(Changed(night,Shot("Night")) < 100, "disabled sun removes projected shadow");
+            sun.enabled = true;
+            ground.SetActive(false);
+            cam.transform.SetPositionAndRotation(new Vector3(0,200,-1650),Quaternion.Euler(-13,0,0));
+            var noRays = Shot("NoShafts");
+            cfg.SunShaftStrength = 100;
+            var rays = Shot("Shafts");
+            Check(Changed(noRays,rays) > 15000 && Brightness(rays) > Brightness(noRays), "sun shafts add light in clear air");
+            // Shift the optical centre one physical pixel. Reindex the old
+            // image so both measurements follow the same world rays but the
+            // dither uses different pixels. Keep the visible cloud body out
+            // of the lower band, which measures only the shaft march.
+            double Shift(string label,bool stable)
+            {
+                cfg.MultiScatter=stable;
+                var projection=cam.projectionMatrix;
+                try
+                {
+                    var earlier=Shot(label+"A");
+                    var next=projection;
+                    next.m02+=2f/Width;
+                    cam.projectionMatrix=next;
+                    var later=Shot(label+"B");
+                    long total=0,energy=0;
+                    int count=0;
+                    for(int y=Height/4;y<Height*45/100;y++)
+                        for(int x=Width/5;x<Width*4/5;x++)
+                        {
+                            int at=x+Width*y;
+                            var a=earlier[at+1];
+                            var b=later[at];
+                            var c=noRays[at+1];
+                            total+=Math.Abs(a.r-b.r)+Math.Abs(a.g-b.g)+Math.Abs(a.b-b.b);
+                            energy+=Math.Abs(a.r-c.r)+Math.Abs(a.g-c.g)+Math.Abs(a.b-c.b);
+                            count+=3;
+                        }
+                    Debug.Log("[WW GPU] "+label+" aligned MAE="+(double)total/count+
+                        " contribution="+(double)energy/count);
+                    Check(energy>count,"non-empty shaft band "+label);
+                    return (double)total/count;
+                }
+                finally {cam.projectionMatrix=projection;cfg.MultiScatter=true;}
+            }
+            double noise=Shift("ShaftLegacy",false),stableNoise=Shift("ShaftPaired",true);
+            Check(stableNoise<noise*.8,"paired sun samples reduce one-pixel shimmer");
+            var ridge=new Texture2D(1,1,TextureFormat.RGBAFloat,false,true);
+            try
+            {
+                ridge.SetPixel(0,0,new Color(2100,1,0,0));
+                ridge.Apply();
+                Shader.SetGlobalTexture("_SPWorldSunV1",ridge);
+                Shader.SetGlobalVector("_SPWorldSunEyeV1",new Vector4(0,200,0,1f/16000));
+                Shader.SetGlobalVector("_SPWorldSunSlopeV1",new Vector4(0,1,6,1));
+                var blocked=Shot("Ridge");
+                Check(Changed(rays,blocked)>10000 && Brightness(blocked)<Brightness(rays),
+                    "terrain between the air column and the sun suppresses shafts");
+                Shader.SetGlobalVector("_SPWorldSunEyeV1",new Vector4(0,2500,0,1f/16000));
+                var above=Shot("Above");
+                // The lower part of the frustum still crosses the shade below
+                // the ridge. Upward rays stay entirely above it.
+                int half=Width*Height/2;
+                var skyA=new Color32[half];
+                var skyB=new Color32[half];
+                Array.Copy(rays,half,skyA,0,half);
+                Array.Copy(above,half,skyB,0,half);
+                Check(Changed(skyA,skyB)<100 && Changed(rays,above)>10000,
+                    "only descending rays can enter terrain shade from above");
+            }
+            finally
+            {
+                Shader.SetGlobalVector("_SPWorldSunSlopeV1",Vector4.zero);
+                Shader.SetGlobalVector("_SPWorldSunEyeV1",Vector4.zero);
+                Shader.SetGlobalTexture("_SPWorldSunV1",Texture2D.blackTexture);
+                UnityEngine.Object.DestroyImmediate(ridge);
+            }
+            Check(Changed(rays,Shot("Alone"))<100,"no terrain provider restores standalone rendering");
+            cfg.CloudDeckEnabled = true;
+            cfg.CloudDeckDensity = 65;
+            cfg.CloudDeckBaseAltM = 3200;
+            cfg.CloudDeckTopAltM = 5200;
+            Check(Changed(rays,Shot("Deck")) > 30000, "Ultra deck and cell lighting");
+            cfg.MultiScatter=false;
+            var basic=Shot("Single");
+            cfg.MultiScatter=true;
+            var multi=Shot("Multiple");
+            Debug.Log("[WW GPU] Cloud orders delta="+Changed(basic,multi)+" brightness="+Brightness(basic)+" -> "+Brightness(multi));
+            Check(Changed(basic,multi)>5000 && Brightness(multi)>Brightness(basic),
+                "higher scattering orders light the shaded cloud");
+            gpu.Sync(cam,cfg,field,offset,sun,0,false,0,Vector3.zero,0,0,1);
+            var bounce=Capture(cam,"UltraReturn");
+            Debug.Log("[WW GPU] Lower cloud return delta="+Changed(multi,bounce)+
+                " brightness="+Brightness(multi)+" -> "+Brightness(bounce));
+            Check(Brightness(bounce)>Brightness(multi) && Changed(multi,bounce)>1000,
+                "sunlit ground return lifts the lower cloud");
+            cfg.CloudShadowStrength=70;
+            cfg.DistantClouds=true;
+            Shader.SetGlobalFloat("_WTMirrorRequest",1);
+            try
+            {
+                cfg.AsyncClouds=false;
+                var raster=Shot("Raster");
+                var shadowMap=ReadField(gpu.ProjectedLight);
+                Check(Array.Exists(shadowMap, c=>c.g>100f), "sunlight stores cloud altitude in metres");
+                var reflected=ReadField(gpu.CloudMirror);
+                int submissions=gpu.ProjectionCount;
+                cfg.AsyncClouds=true;
+                // A single-threaded editor may lack an async queue even on DX12.
+                bool dx12=SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12;
+                gpu.SerialCompute=dx12 && !gpu.AsyncAvailable;
+                Debug.Log("[WW GPU] device="+SystemInfo.graphicsDeviceType+" kernels="+gpu.CanCompute+
+                    " async="+gpu.AsyncAvailable+" serial="+gpu.SerialCompute);
+                var asyncImage=Shot("Async");
+                Check(gpu.AsyncActive==gpu.AsyncAvailable && gpu.ProjectionCount==submissions+(dx12 ? 1 : 0),
+                    "one compute submission on DX12, raster on DX11");
+                CompareField(shadowMap,ReadField(gpu.ProjectedLight),"Sun projection");
+                CompareField(reflected,ReadField(gpu.CloudMirror),"Cloud mirror");
+                Check(Changed(raster,asyncImage)<100,"unchanged final image with both projections");
+                Check(Shader.GetGlobalVector("_WWSeaLight")==Vector4.zero && Shader.GetGlobalFloat("_WWMirrorActive")==0,
+                    "async bindings end with the camera");
+                gpu.SerialCompute=false;
+                cfg.AsyncClouds=false;
+                Check(Changed(raster,Shot("RasterReturn"))<100 && !gpu.AsyncActive,"immediate raster opt-out");
+                cfg.AsyncClouds=true;
+                Shot("Resume");
+                Check(gpu.AsyncActive==gpu.AsyncAvailable,"projection resumes on device");
+                cfg.DistantClouds=false;
+                Shot("LocalOnly");
+                Check(gpu.CloudMirror && gpu.AsyncActive==gpu.AsyncAvailable,
+                    "mirror remains active when distant cloud LOD is disabled");
+                Shader.SetGlobalFloat("_WTMirrorRequest",2);
+                Shot("SharpMirror");
+                Check(gpu.CloudMirror.width==2048 && gpu.CloudMirror.height==512,
+                    "high-resolution sky requested over both projection paths");
+                Shader.SetGlobalFloat("_WTMirrorRequest",1);
+                Shot("NormalMirror");
+                Check(gpu.CloudMirror.width==1024,"legacy mirror size restored");
+            }
+            finally
+            {
+                Shader.SetGlobalFloat("_WTMirrorRequest",0);
+            }
+            if(SystemInfo.supportedRenderTargetCount>=2 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGHalf))
+            {
+                var request=typeof(WeatherRenderer).GetMethod("Motion",System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic);
+                var travel=new Vector3[1];
+                var plain=Shot("NoMotion");
+                var depth=request.Invoke(gpu,new object[]{cam,travel}) as RenderTexture;
+                Check(depth && depth.IsCreated() && depth.width==gpu.VolumeSize.x && travel[0]==field.DeckTravel,
+                    "motion follows the current cloud volume");
+                var dual=Capture(cam,"UltraMotion");
+                int changes=Changed(plain,dual),samples=0;
+                foreach(var m in ReadField(depth))
+                {
+                    if(!(m.r>=0 && m.r<=14600 && m.g>=0 && m.g<=1))throw new Exception("Invalid cloud moment");
+                    if(m.g>.1f && m.r>1)samples++;
+                }
+                Debug.Log("[WW GPU] motion changed="+changes+" samples="+samples);
+                Check(changes<100 && samples>1000,"MRT preserves volume orientation and colour");
+                cfg.CloudQuality=2;
+                Shot("MotionStop");
+                Check(!depth && request.Invoke(gpu,new object[]{cam,travel})==null,"High releases temporal cloud target");
+            }
+            cfg.CloudQuality = 2;
+            var high = Shot("High");
+            Check(!gpu.AsyncActive && !gpu.ProjectedLight && !gpu.CloudMirror,"High removes async resources");
+            cfg.SunShaftStrength = cfg.CloudShadowStrength = 0;
+            Check(Changed(high,Shot("HighAgain")) < 100 && cam.GetCommandBuffers(CameraEvent.BeforeForwardAlpha).Length == 1,
+                "Ultra switches to High without leaking effects or passes");
+            // A camera controller can move in a later cull callback after weather.Sync().
+            cam.transform.rotation = Quaternion.Euler(-33,89,0);
+            var late = Capture(cam, "LatePose");
+            Check(Changed(late,high) > 5000 && Changed(late,Shot("SyncedPose")) < 100,
+                "late camera pose matches the next synchronized draw");
+        }
+        finally
+        {
+            gpu.Detach();
+            sun.enabled = true;
+            sun.transform.rotation = oldSun;
+            UnityEngine.Object.DestroyImmediate(ground);
+            UnityEngine.Object.DestroyImmediate(mat);
+        }
+    }
+
     public static void Run()
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
@@ -315,7 +701,13 @@ public static class WeatherGpuTests
         var prefab = bundle.LoadAsset<GameObject>("Assets/_ModAssets_/WutheringWinds.prefab");
         var source = prefab.GetComponent<MeshRenderer>().sharedMaterial;
         Check(source != null && source.GetTexture("_Noise") is Texture3D, "prefab carries texture volume");
-        gpu.Initialize(source);
+        var compute=bundle.LoadAsset<ComputeShader>("Assets/WutheringWinds/CloudProjection.compute");
+        Check(compute!=null,"Windows bundle contains both cloud projection kernels");
+        gpu.Initialize(source,compute);
+        Check(gpu.AsyncAvailable==(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12 &&
+            SystemInfo.supportsAsyncCompute && SystemInfo.supportsGraphicsFence &&
+            SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGBHalf)),
+            "async support matches device, output and fence capabilities");
         Check(gpu.Supported, "material and volume supported");
         var cfg = WutheringWindsConfig.CreateDefault();
         cfg.ApplyPreset(WutheringWindsConfig.PresetTempest);
@@ -403,9 +795,12 @@ public static class WeatherGpuTests
         Check(!ShaderUtil.ShaderHasError(source.shader), "no shader errors");
         block.SetActive(false);
         ProbeTower(cam, gpu, cfg, field, light);
+        ProbeHorizon(cam, gpu, light);
         ProbeStormSky(cam, gpu, light);
         ProbeLowSky(cam, gpu, light);
         ProbeMist(cam, gpu, light);
+        ProbeUltra(cam, gpu, light);
+        Check(!ShaderUtil.ShaderHasError(source.shader), "Ultra shader has no errors");
         gpu.Detach();
         ProbeStereoInstanced(cam, source, light);
         ProbeRain(cam, cfg);

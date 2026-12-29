@@ -1,7 +1,8 @@
-// OceanRenderer.cs - Single-draw-call GPU ocean surface renderer for WutheringTides.
+// OceanRenderer.cs - GPU ocean surface and optional camera-local reflections.
 // Maintains one static concentric mesh per quality tier and updates only shader uniforms per camera.
 // C# 7.3 / Unity 2022.3.9f1.
 using System;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -34,6 +35,13 @@ public struct OceanEnvironment
 
 public sealed class OceanRenderer : IDisposable
 {
+    internal static void ReleaseResource(UnityEngine.Object resource)
+    {
+        if (!resource) return;
+        if (Application.isPlaying) UnityEngine.Object.Destroy(resource);
+        else UnityEngine.Object.DestroyImmediate(resource);
+    }
+
     static readonly int PropWaveA = Shader.PropertyToID("_WaveA");
     static readonly int PropWaveB = Shader.PropertyToID("_WaveB");
     static readonly int PropWaveCount = Shader.PropertyToID("_WaveCount");
@@ -50,6 +58,131 @@ public sealed class OceanRenderer : IDisposable
     static readonly int PropScatterColor = Shader.PropertyToID("_ScatterColor");
     static readonly int PropSeaParams = Shader.PropertyToID("_SeaParams");
     static readonly int PropSeaParams2 = Shader.PropertyToID("_SeaParams2");
+    static readonly int ReflectionSource = Shader.PropertyToID("_WTReflectionSource");
+    CameraEvent reflectionEvent;
+    bool sharp;
+    readonly SpgLocalLights lamps = new SpgLocalLights();
+    readonly ShipBeacons beacons = new ShipBeacons();
+    static readonly int LightEye = Shader.PropertyToID("_WTLightEye");
+    static readonly int Matched = Shader.PropertyToID("_WTMatchedSpots");
+    public int LocalLights { get { return lamps.Count; } }
+    public int BeaconLights { get { return beacons.Count; } }
+
+    public void BindLights(Camera cam, float seaY, WutheringTidesConfig cfg)
+    {
+        bool active = SharedLighting && cfg.LocalGlints && cfg.Quality == WutheringTidesConfig.QualityUltra;
+        float gain = active ? cfg.ReflectionStrength * 0.01f : 0f;
+        lamps.Bind(material, cam, gain, true, seaY);
+        beacons.Bind(material, cam, lamps.Pool, seaY, gain);
+        if (material && cam && (lamps.Count > 0 || beacons.Count > 0))
+        {
+            Vector3 p = cam.transform.position;
+            material.SetVector(LightEye, new Vector4(p.x, p.y, p.z, Mathf.Max(lamps.Reach, beacons.Reach)));
+            material.SetInt(Matched, beacons.MatchedSpots(lamps));
+        }
+    }
+    readonly Vector4[] packet=new Vector4[7];
+    readonly Vector4[] waveFrame=new Vector4[24];
+    Func<Camera,Material,Vector4[],bool> submitWaves;
+    internal bool SharedWaves {get;private set;}
+    Func<Camera,Material,Renderer,Vector4[],object> submit;
+    Func<int> sharedStatus;
+    float probeAfter;
+    object shared;
+    bool stereoSubmitted;
+    public object LightingOwner { get { return shared; } }
+    public bool SharedLighting { get { return shared!=null; } }
+    internal bool SupportsCaustics { get { return SharedLighting && submitWaves!=null; } }
+    int Status
+    {
+        get
+        {
+            if (!SharedLighting) return 0;
+            try { return sharedStatus(); }
+            catch (Exception e) { DropGraphics(e); return 0; }
+        }
+    }
+    public bool LightingActive { get { return (Status&1)!=0; } }
+    public bool DxrActive { get { return (Status&2)!=0; } }
+    public bool LiveActive { get { return (Status&4)!=0; } }
+    public bool RayMirrorActive { get { return (Status&8)!=0; } }
+    public bool WorldSunActive { get { return (Status&16)!=0; } }
+    public int MovingCount { get { return Status>>8; } }
+
+    static T Link<T>(Type host, string name, Type result, params Type[] args) where T : class
+    {
+        var api=host.GetMethod(name,BindingFlags.Public|BindingFlags.Static,null,args,null);
+        return api!=null && api.ReturnType==result && !api.ContainsGenericParameters
+            ? Delegate.CreateDelegate(typeof(T),api,false) as T : null;
+    }
+
+    void ResolveGraphics()
+    {
+        if (!Application.isPlaying || submit!=null || Time.realtimeSinceStartup<probeAfter) return;
+        probeAfter=Time.realtimeSinceStartup+3;
+        var type=SgModUi.GameUi.FindType("SPGraphics");
+        if (type==null) return;
+        sharedStatus=Link<Func<int>>(type,"LightingStatusV1",typeof(int));
+        if (sharedStatus==null) return;
+        submit=Link<Func<Camera,Material,Renderer,Vector4[],object>>(type,"SubmitWaterV1",typeof(object),
+            typeof(Camera),typeof(Material),typeof(Renderer),typeof(Vector4[]));
+        submitWaves=Link<Func<Camera,Material,Vector4[],bool>>(type,"SubmitWaveFieldV1",typeof(bool),
+            typeof(Camera),typeof(Material),typeof(Vector4[]));
+    }
+
+    // SPGraphics owns the textures. Only detach our references when its lighting goes away.
+    void ClearLighting()
+    {
+        shared=null;
+        stereoSubmitted=false;
+        SharedWaves=false;
+        lamps.Clear(material);
+        beacons.Clear(material);
+        if (!material) return;
+        material.SetFloat("_WTUseMirror",0);
+        material.SetTexture("_WTRayMirror",null);
+        material.SetVector("_WTFocus",Vector4.zero);
+        material.SetVector("_WTBedMap",Vector4.zero);
+        material.SetTexture("_WTBedDepth",null);
+        material.SetTexture("_WTBedColour",null);
+    }
+
+    void DropGraphics(Exception error=null)
+    {
+        if (SharedLighting || stereoSubmitted)
+        {
+            try { submit(null,material,meshRenderer,null); }
+            catch (Exception e) { error=error ?? e; }
+            ClearLighting();
+        }
+        submit=null;
+        sharedStatus=null;
+        submitWaves=null;
+        probeAfter=error==null ? 0 : Time.realtimeSinceStartup+3;
+        if (error!=null) Debug.LogWarning("[WutheringTides] Optional lighting link unavailable. "+error.Message);
+    }
+
+    public void UpdateLighting(Camera cam, float seaY, Vector3 offset, OceanEnvironment env, WutheringTidesConfig cfg)
+    {
+        SharedWaves=false;
+        if (!cam || !cfg.Enabled) { DropGraphics(); return; }
+        try
+        {
+            ResolveGraphics();
+            if (submit==null) return;
+            cfg.Write(packet);
+            packet[4]=new Vector4(offset.x,offset.y,offset.z,seaY);
+            packet[5]=new Vector4(env.SunDirection.x,env.SunDirection.y,env.SunDirection.z,env.Daylight);
+            packet[6]=new Vector4(env.SunVisibility,0,0,0);
+            // A stereo submission can set SPGraphics' per-eye water source even
+            // though SubmitWaterV1 returns no desktop lighting owner.
+            var owner=submit(cam,material,meshRenderer,packet);
+            if (owner==null && SharedLighting) ClearLighting();
+            shared=owner;
+            stereoSubmitted=cam.stereoEnabled;
+        }
+        catch (Exception e) { DropGraphics(e); }
+    }
 
     static readonly Color BaseDeepOcean = new Color(0.018f, 0.072f, 0.135f, 1f);
     static readonly Color BaseScatterTeal = new Color(0.045f, 0.30f, 0.34f, 1f);
@@ -62,6 +195,11 @@ public sealed class OceanRenderer : IDisposable
     int currentQuality = -1;
     int currentGridRes = 76;
     bool visible;
+    Camera reflectionCamera;
+    CommandBuffer reflections;
+    int reflectionPass;
+    bool addedDepth, hdr;
+    public bool ReflectionsActive { get { return reflections != null; } }
 
     public bool Supported { get { return material != null; } }
     public bool IsVisible { get { return visible && surfaceGo != null && surfaceGo.activeSelf; } }
@@ -75,6 +213,7 @@ public sealed class OceanRenderer : IDisposable
             return;
 
         material = new Material(sourceMaterial) { hideFlags = HideFlags.HideAndDontSave };
+        reflectionPass = material.FindPass("WATER_REFLECTIONS");
 
         surfaceGo = new GameObject("WT_OceanSurface");
         if (parent != null) surfaceGo.transform.SetParent(parent, false);
@@ -100,8 +239,59 @@ public sealed class OceanRenderer : IDisposable
     public void SetVisible(bool show)
     {
         visible = show && Supported;
+        if (!visible)
+        {
+            RemoveReflections();
+            DropGraphics();
+        }
         if (surfaceGo != null && surfaceGo.activeSelf != visible)
             surfaceGo.SetActive(visible);
+    }
+
+    void RemoveReflections()
+    {
+        Shader.SetGlobalFloat("_WTMirrorRequest", 0f);
+        if (reflections == null) return;
+        if (reflectionCamera != null)
+        {
+            reflectionCamera.RemoveCommandBuffer(reflectionEvent, reflections);
+            if (addedDepth && reflectionCamera.depthTextureMode == DepthTextureMode.Depth)
+                reflectionCamera.depthTextureMode = DepthTextureMode.None;
+        }
+        reflections.Release();
+        reflections = null;
+        reflectionCamera = null;
+        addedDepth = false;
+    }
+
+    void SyncReflections(Camera cam, bool enabled, bool highResolution)
+    {
+        var stage = cam.clearFlags == CameraClearFlags.Skybox ? CameraEvent.AfterSkybox : CameraEvent.AfterImageEffectsOpaque;
+        if (!enabled || cam != reflectionCamera || hdr != cam.allowHDR || stage != reflectionEvent || sharp != highResolution)
+            RemoveReflections();
+        if (!enabled) return;
+        if (reflections == null)
+        {
+            reflectionCamera = cam;
+            hdr = cam.allowHDR;
+            // Use opaque radiance only. Actual clouds and fog composite over the water later.
+            reflectionEvent = stage;
+            reflections = new CommandBuffer { name = "WT / Screen-space water reflections" };
+            sharp = highResolution;
+            int scale=sharp ? -1 : -2;
+            reflections.GetTemporaryRT(ReflectionSource, scale, scale, 0, FilterMode.Bilinear,
+                hdr ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default);
+            reflections.Blit(BuiltinRenderTextureType.CameraTarget, ReflectionSource);
+            reflections.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            reflections.DrawRenderer(meshRenderer, material, 0, reflectionPass);
+            reflections.ReleaseTemporaryRT(ReflectionSource);
+            cam.AddCommandBuffer(reflectionEvent, reflections);
+        }
+        if ((cam.depthTextureMode & DepthTextureMode.Depth) == 0)
+        {
+            cam.depthTextureMode |= DepthTextureMode.Depth;
+            addedDepth = true;
+        }
     }
 
     void EnsureMeshForQuality(int quality)
@@ -109,7 +299,7 @@ public sealed class OceanRenderer : IDisposable
         if (currentQuality == quality && currentMesh != null) return;
         if (currentMesh != null)
         {
-            UnityEngine.Object.Destroy(currentMesh);
+            ReleaseResource(currentMesh);
             currentMesh = null;
         }
         currentQuality = quality;
@@ -128,7 +318,12 @@ public sealed class OceanRenderer : IDisposable
     {
         if (!Supported || cam == null || solver == null || cfg == null) return;
 
-        EnsureMeshForQuality(cfg.Quality);
+        var layout=UnityEngine.XR.XRSettings.stereoRenderingMode;
+        bool stereoUltra = cam.stereoEnabled && !cam.orthographic && cfg.Quality == WutheringTidesConfig.QualityUltra &&
+            (layout == UnityEngine.XR.XRSettings.StereoRenderingMode.SinglePassInstanced ||
+             layout == UnityEngine.XR.XRSettings.StereoRenderingMode.MultiPass);
+        material.SetFloat("_WTSeparateSky",stereoUltra ? 1f : 0f);
+        EnsureMeshForQuality(stereoUltra ? cfg.Quality : Mathf.Min(cfg.Quality, WutheringTidesConfig.QualityHigh));
         SetVisible(true);
 
         Vector3 camPos = cam.transform.position;
@@ -149,6 +344,10 @@ public sealed class OceanRenderer : IDisposable
         material.SetVector(PropMeshParams, new Vector4(horizonR, altScale, gridStep, maxAmp));
         material.SetVector(PropRainFrame, solver.RainFrame);
         material.SetVector(PropRippleOffsets, solver.RippleOffsets);
+        material.SetVector("_MacroOffsets", solver.MacroOffsets);
+        material.SetVector("_OffshoreOffsets", solver.OffshoreOffsets);
+        material.SetVector("_Surface", new Vector4(cfg.SurfaceRange * 1000f, cfg.ScreenReflections ? 1 : 0,
+            cfg.CloudMirror ? 1 : 0, cfg.Roughness * 0.01f));
         material.SetVector(PropFoamOffsets, solver.FoamOffsets);
 
         Vector3 sunDir = env.SunDirection.sqrMagnitude > 0.001f ? env.SunDirection.normalized : Vector3.up;
@@ -172,17 +371,50 @@ public sealed class OceanRenderer : IDisposable
         material.SetVector(PropZenithColor, new Vector4(zenithCol.r, zenithCol.g, zenithCol.b, 1f));
         material.SetVector(PropHorizonColor, new Vector4(horizonCol.r, horizonCol.g, horizonCol.b, 1f));
         material.SetVector(PropDeepColor, new Vector4(deepCol.r, deepCol.g, deepCol.b, 1f));
+        float transmission=daylight*Mathf.Clamp01(env.SunVisibility)*(1-cover)*(1-Mathf.Clamp01(stormDark*.72f));
+        float caustics=cfg.CausticsStrength*.01f;
+        // Separate from the seven-vector lighting packet. Re-submit at
+        // pre-cull after the zero-dt camera rebase in WutheringTides.
+        SharedWaves=false;
+        if(SupportsCaustics && cfg.Quality==WutheringTidesConfig.QualityUltra &&
+            !cam.stereoEnabled && !cam.orthographic && cfg.Enabled)
+        {
+            waveFrame[0]=new Vector4(camPos.x,camPos.y,camPos.z,seaLevelSceneY);
+            waveFrame[1]=new Vector4(solver.ActiveWaveCount,caustics,cfg.Roughness*.01f,solver.CurrentFoamFactor);
+            waveFrame[2]=new Vector4(sunDir.x,sunDir.y,sunDir.z,daylight);
+            waveFrame[3]=new Vector4(sunCol.r,sunCol.g,sunCol.b,transmission);
+            waveFrame[4]=solver.RippleOffsets;
+            waveFrame[5]=solver.MacroOffsets;
+            waveFrame[6]=new Vector4(deepCol.r,deepCol.g,deepCol.b,solver.MaxWaveAmplitude);
+            waveFrame[7]=new Vector4(scatterCol.r,scatterCol.g,scatterCol.b,stormDark);
+            Array.Copy(solver.ShaderWaveA,0,waveFrame,8,8);
+            Array.Copy(solver.ShaderWaveB,0,waveFrame,16,8);
+            try {SharedWaves=submitWaves(cam,material,waveFrame);}
+            catch(Exception e)
+            {
+                submitWaves=null;
+                Debug.LogWarning("[WutheringTides] Optional wave link unavailable. "+e.Message);
+            }
+        }
+        material.SetVector("_WTFocusEye",camPos);
+        material.SetVector("_WTFocus",new Vector4(SharedWaves ? caustics : 0,transmission,seaLevelSceneY,0));
         material.SetVector(PropScatterColor, new Vector4(scatterCol.r, scatterCol.g, scatterCol.b, 1f));
 
         float flash = cfg.LightningSeaGlow ? Mathf.Clamp01(solver.CurrentLightningFlash) : 0f;
         float rain = cfg.RainRipples ? Mathf.Clamp(solver.CurrentRainRate, 0f, 2f) : 0f;
         float reflStr = cfg.ReflectionStrength * 0.01f;
+        SyncReflections(cam, cfg.Quality == WutheringTidesConfig.QualityUltra && reflStr > 0 &&
+            reflectionPass >= 0 && !cam.stereoEnabled && !cam.orthographic && altAboveSea > 0 && altAboveSea < cfg.SurfaceRange * 1000f &&
+            SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.Depth) && GraphicsSettings.currentRenderPipeline == null,
+            cfg.SharpReflections);
 
+        Shader.SetGlobalFloat("_WTMirrorRequest", stereoUltra && cfg.CloudMirror && reflStr>0 ? 1f :
+            ReflectionsActive && cfg.CloudMirror ? (sharp ? 2f : 1f) : 0f);
         material.SetVector(PropSeaParams, new Vector4(solver.CurrentFoamFactor, reflStr, stormDark, flash));
         material.SetVector(PropSeaParams2, new Vector4(
             Mathf.Clamp01(solver.CurrentSeaState / 8f),
             rain,
-            (float)cfg.Quality,
+            ReflectionsActive ? WutheringTidesConfig.QualityUltra : currentQuality,
             env.UseSpecProbe && cover < 0.99f ? 1f - cover : 0f));
     }
 
@@ -205,17 +437,17 @@ public sealed class OceanRenderer : IDisposable
         SetVisible(false);
         if (currentMesh != null)
         {
-            UnityEngine.Object.Destroy(currentMesh);
+            ReleaseResource(currentMesh);
             currentMesh = null;
         }
         if (material != null)
         {
-            UnityEngine.Object.Destroy(material);
+            ReleaseResource(material);
             material = null;
         }
         if (surfaceGo != null)
         {
-            UnityEngine.Object.Destroy(surfaceGo);
+            ReleaseResource(surfaceGo);
             surfaceGo = null;
         }
         meshFilter = null;

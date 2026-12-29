@@ -10,7 +10,9 @@ internal sealed partial class DxrTerrain
 {
     sealed class Entry
     {
-        public MeshRenderer source, proxy, relative;
+        public Renderer source;
+        public MeshRenderer proxy, relative;
+        public SkinPose skin;
         public Mesh mesh;
         public Material[] surfaces;
         public int submeshes, triangles, parents;
@@ -42,7 +44,7 @@ internal sealed partial class DxrTerrain
         }
     }
     readonly List<Entry> entries = new List<Entry>();
-    readonly Dictionary<MeshRenderer,Entry> previous = new Dictionary<MeshRenderer,Entry>();
+    readonly Dictionary<Renderer,Entry> previous = new Dictionary<Renderer,Entry>();
     readonly List<GameObject> retiredObjects = new List<GameObject>();
     Geometry sceneGeometry;
     RenderTexture incident, mirror, live, geometry, seaLight, seaSurface;
@@ -94,6 +96,7 @@ internal sealed partial class DxrTerrain
 
     void DisposeScene(bool keepEmpty)
     {
+        ReleaseGlass();
         if (sceneGeometry!=null) sceneGeometry.Dispose();
         sceneGeometry=null;
         relativeInstances=0;
@@ -116,6 +119,7 @@ internal sealed partial class DxrTerrain
             incomplete.Clear();
         }
         knownMobile.Clear();
+        ReleaseSkins();
         if(!keepEmpty)excludedCandidates.Clear();
         newRenderers.Clear();
         relight=recast=Repaint=false;
@@ -293,7 +297,7 @@ internal sealed partial class DxrTerrain
         if (changed && Instances>0) sceneGeometry.scene.Build();
         relativeDirty=false;
         relativeReady=relativeWanted && relativeInstances>0 && relativeInstances==MovingCount &&
-            sceneGeometry.scene.GetInstanceCount()==Instances+relativeInstances;
+            sceneGeometry.scene.GetInstanceCount()==Instances+relativeInstances+GlassCount;
     }
 
     static void Free(ref RenderTexture rt)
@@ -549,6 +553,12 @@ internal sealed partial class DxrTerrain
             // no rigid body and cannot wait for the next overhead capture.
             surfaceOrigin=cam.transform.position;
             SyncScene(localCentre);
+            mistCamera=!cam.stereoEnabled && Instances>0 ? cam : null;
+            mistCentre=localCentre;
+            mistFrame=Time.frameCount;
+            FlushMist();
+            if((desktop || (water && !cam.stereoEnabled)) && photo!=null && photo.Queued && !photo.Designer && Instances>0)
+                SubmitPhoto(cam,eye,x,y,z,extent);
             if (!rays && !diffuse) { if (MirrorActive || LiveActive) ReleaseFrame(); return; }
             if (Instances==0) { ReleaseFrame(); return; }
             TraceLocal(cam,localCentre);
@@ -558,10 +568,11 @@ internal sealed partial class DxrTerrain
             bool reconstruct=reconstruction!=null && reconstruction.backend==3 &&
                 reconstruction.camera==cam && reconstruction.recorded==Time.frameCount;
             int steps=DiffuseSteps(cfg);
-            int filterPass=diffuse && steps>=0 && denoiser ? denoiser.FindPass("SPG_FILTER"):-1;
+            bool unified=CanUnify(cfg) && cam==worldSurfaces.camera;
+            int filterPass=!unified && diffuse && steps>=0 && denoiser ? denoiser.FindPass("SPG_FILTER"):-1;
             // RR reconstructs the world before CameraPlane is drawn. Only
             // the later lens needs our GI history in this mode.
-            bool nearOnly=reconstruct && diffuse && plane && planeFilter && NearReceiver(plane);
+            bool nearOnly=!unified && reconstruct && diffuse && plane && planeFilter && NearReceiver(plane);
             PlaneBasisZ=z;
             if(!nearOnly || !Size(planeLive,live.width,live.height) || !Size(planeGuide,live.width,live.height))
             {
@@ -653,7 +664,7 @@ internal sealed partial class DxrTerrain
                 var grid=new Vector4(column*step-centre.x,row*step-centre.z,step,1f/width);
                 float waterWeight=lighting && seaRays && eye.y<570 && SeaVisible(eye,x,y,z,grid) ?
                     1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(380,570,eye.y)) : 0;
-                if(lighting)shader.Dispatch("WTLive",live.width,live.height,1);
+                if(lighting && !unified)shader.Dispatch("WTLive",live.width,live.height,1);
                 if(lighting && nearOnly)
                 {
                     // RR samples a jittered world. The later camera needs
@@ -718,7 +729,7 @@ internal sealed partial class DxrTerrain
                 apply.SetFloat("_WTSeaWeight",waterWeight);
                 apply.SetTexture("_WTSeaLight",seaLight);
                 apply.SetTexture("_WTSeaSurface",seaSurface);
-                BindLive(apply,temporalPass>=0 && !reconstruct ? history : live,
+                if(!unified)BindLive(apply,temporalPass>=0 && !reconstruct ? history : live,
                     temporalPass>=0 ? history : nearOnly ? planeLive : live,lighting);
             }
             LiveActive=diffuse;

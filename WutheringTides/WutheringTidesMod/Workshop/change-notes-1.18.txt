@@ -1,0 +1,5 @@
+WutheringTides 1.18
+
+Open F8 in flight for wave, lighting and buoyancy controls. Ultra waves, foam, buoyancy and desktop screen-space reflections still work on their own. WutheringWinds Ultra can add cloud reflections.
+
+SPGraphics now supplies terrain lighting and DXR water reflections. Version 1.2 adds moving caustics and an option to capture water in supported desktop photos. Tides retains your lighting preferences when SPGraphics is unavailable.

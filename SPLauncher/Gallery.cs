@@ -130,12 +130,12 @@ namespace SPLauncher
             Write(Path.Combine(data,"SPGraphics","graphics.json"),"{\"enabled\":true,\"upscaler\":3,\"quality\":3,\"preset\":2}");
             foreach(string mod in new[]{"SPGraphics","WutheringWinds","AceCamera","FlightHUD","WutheringTides"})
             {
-                var version=mod=="SPGraphics"?"versionMajor='2' versionMinor='5'":"versionMajor='1' versionMinor='2'";
+                const string version="versionMajor='1' versionMinor='2'";
                 Write(Path.Combine(data,"Mods",mod+".spmod"),"SimplePlanesModHeader".PadRight(33)+
                     "<ModManifest schema='1'><Mod name='"+mod+"' author='Segrene' "+version+"/></ModManifest>");
             }
             new XElement("Settings",new XElement("EnabledMod",new XAttribute("name","SPGraphics"),
-                new XAttribute("path",Path.Combine(data,"Mods","SPGraphics.spmod")),new XAttribute("version","2.5")))
+                new XAttribute("path",Path.Combine(data,"Mods","SPGraphics.spmod")),new XAttribute("version","1.2")))
                 .Save(Path.Combine(data,"Settings.xml"));
             var names=new[]{"Vector X","Windlass","Heron","Cirrus","Northstar","Quill","Orion","Tern","Harrier"};
             for(int i=0;i<names.Length;i++)

@@ -134,6 +134,17 @@ public sealed class SPGReconstruction : MonoBehaviour
         return Select(requested==3?1:requested,sr,spatial);
     }
 
+    string ExplainFallback(int request,bool dx12,bool nvidia,bool connected,bool canGuide)
+    {
+        if(!Available(request))return "Provider failed or is retrying.";
+        if((request==3 || request==4) && !dx12)return "Requires DX12 with motion vectors and linear HDR buffers.";
+        if((request==1 || request==3) && !nvidia)return "Requires a supported NVIDIA GPU.";
+        if(request==3 && !canGuide)return "DXR guides unavailable.";
+        if(request==3)return connected?"This bridge cannot run RR.":"RR bridge unavailable.";
+        if(request==4)return connected?"FSR runtime unavailable.":"FSR bridge or AMD runtime missing.";
+        return "Unsupported device or shader.";
+    }
+
     static bool D3D
     {
         get { return Application.platform==RuntimePlatform.WindowsPlayer &&
@@ -239,8 +250,8 @@ public sealed class SPGReconstruction : MonoBehaviour
 
     void LateUpdate()
     {
-        TemporalBridge.Collect();
         if(assembliesChanged)CheckViewportOwner("SPUpscale");
+        TemporalBridge.Collect(external);
         if(external)return;
         if(pendingError!=null)
         {
@@ -287,10 +298,14 @@ public sealed class SPGReconstruction : MonoBehaviour
                 SystemInfo.usesReversedZBuffer && QualitySettings.activeColorSpace==ColorSpace.Linear;
             bool nvidia=SystemInfo.graphicsDeviceVendorID==0x10de;
             bool canGuide=Available(0) && dx12 && host.giReady;
-            bool plugin=dx12 && (cfg.upscaler==1 || cfg.upscaler>=3) && TemporalBridge.Available;
+            bool connected=dx12 && (cfg.upscaler==1 || cfg.upscaler>=3) && TemporalBridge.Available;
             int method=Resolve(cfg.upscaler,Available(1) && velocity && uav && nvidia,
                 Available(2) && spatial && spatial.isSupported,
-                Available(3) && canGuide && nvidia && plugin,Available(4) && plugin);
+                Available(3) && canGuide && nvidia && connected && TemporalBridge.Supports(TemporalBridge.Routes.Rr),
+                Available(4) && connected && TemporalBridge.Supports(TemporalBridge.Routes.Fsr));
+            // An FSR-only bridge must leave both an explicit SR selection
+            // and RR's SR fallback on the Unity device.
+            bool plugin=method>=3 || (method==1 && connected && TemporalBridge.Supports(TemporalBridge.Routes.Sr));
             bool guides=method==3 || (cfg.guides && canGuide);
             int fallback=method==cfg.upscaler?-1:cfg.upscaler*Methods.Length+method;
             if(lastFallback!=fallback)
@@ -299,8 +314,9 @@ public sealed class SPGReconstruction : MonoBehaviour
                 Fallback=null;
                 if(fallback>=0)
                 {
-                    Fallback=Methods[cfg.upscaler]+" unavailable. Using "+Methods[method]+".";
-                    Debug.LogWarning("[SPGraphics] "+Fallback+" DX12="+dx12+" bridge="+plugin+" guidesReady="+canGuide);
+                    Fallback=Methods[cfg.upscaler]+" unavailable. Using "+Methods[method]+". "+
+                        ExplainFallback(cfg.upscaler,dx12,nvidia,connected,canGuide);
+                    Debug.LogWarning("[SPGraphics] "+Fallback+" DX12="+dx12+" bridge="+connected+" guidesReady="+canGuide);
                 }
             }
             if((method==0 && !guides) || !inputs || !inputs.isSupported)
@@ -312,6 +328,7 @@ public sealed class SPGReconstruction : MonoBehaviour
                 camera.pixelWidth<256 || camera.pixelHeight<256 || camera.gameObject.scene.name=="Transition")
             { StopPass();return; }
             if(pass!=null && (!pass.Matches(camera) || pass.backend!=method ||
+               (method==1 && (pass.bridge!=null)!=plugin) ||
                pass.qualityIndex!=cfg.preset || pass.guides!=guides))StopPass();
             if(pass==null)
             {
@@ -372,6 +389,19 @@ public sealed class SPGReconstruction : MonoBehaviour
     {
         AppDomain.CurrentDomain.AssemblyLoad-=AssemblyChanged;
         ReleaseViewport();
+        CollectOnExit();
+    }
+    void OnApplicationQuit()
+    {
+        // Give the render thread an ordered release and poll before teardown.
+        // Never cancel the user's quit or block here waiting for a frame.
+        ReleaseViewport();
+        CollectOnExit();
+    }
+    void CollectOnExit()
+    {
+        try { TemporalBridge.Collect(external,true); }
+        catch(Exception e) { cleanup.Failed("temporal collection",e); }
     }
     void OnDestroy(){ReleaseViewport();}
 }
